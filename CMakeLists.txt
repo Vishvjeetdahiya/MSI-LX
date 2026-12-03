@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(MControlCenter VERSION 0.5.2 LANGUAGES CXX)
+project(MSI-LX VERSION 0.5.2 LANGUAGES CXX)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -12,6 +12,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+include(GNUInstallDirs)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS
     Widgets
@@ -38,25 +40,44 @@ set(PROJECT_SOURCES
     src/keyboard/klc_controller.cpp src/keyboard/klc_controller.h
     src/keyboard/perkeystudiodialog.cpp src/keyboard/perkeystudiodialog.h
     src/fancurvewidget.cpp src/fancurvewidget.h
-    src/resources.qrc
 )
 
-add_executable(mcontrolcenter
+add_executable(msi-lx
     ${PROJECT_SOURCES}
 )
 
 add_subdirectory(src/helper ${CMAKE_BINARY_DIR}/helper)
 
-target_link_libraries(mcontrolcenter PRIVATE
+target_link_libraries(msi-lx PRIVATE
     Qt6::Widgets
     Qt6::DBus
     ${HIDAPI_LIBRARIES}
 )
 
-target_include_directories(mcontrolcenter PRIVATE
+target_include_directories(msi-lx PRIVATE
     ${HIDAPI_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_compile_definitions(mcontrolcenter PRIVATE
-    MControlCenter_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(msi-lx PRIVATE
+    MSI_LX_VERSION="${PROJECT_VERSION}")
+
+install(TARGETS msi-lx
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+install(FILES data/msi-lx.desktop
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+)
+
+install(FILES data/modprobe.d/msi-lx.conf
+    DESTINATION lib/modprobe.d
+)
+
+install(FILES data/modules-load.d/msi-lx.conf
+    DESTINATION lib/modules-load.d
+)
+
+install(FILES LICENSE
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/msi-lx
+)

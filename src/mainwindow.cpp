@@ -32,7 +32,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(qApp, &QGuiApplication::saveStateRequest, this, &MainWindow::saveStateRequest);
 
-    MainWindow::setWindowIcon(QIcon(":/images/AppIcon"));
+    MainWindow::setWindowTitle("MSI-LX");
     Settings s;
     if (s.isValueExist("MainWindow/Width") && s.isValueExist("MainWindow/Height"))
         MainWindow::resize(s.getValue("MainWindow/Width").toInt(), s.getValue("MainWindow/Height").toInt());
@@ -519,9 +519,9 @@ void MainWindow::createTrayIcon() {
 
     trayIcon = new QSystemTrayIcon(this);
     trayIcon->setContextMenu(trayIconMenu);
-    auto icon = QIcon(":/images/AppIcon");
+    auto icon = QIcon::fromTheme("application-x-executable", style()->standardIcon(QStyle::SP_ComputerIcon));
     trayIcon->setIcon(icon);
-    trayIcon->setToolTip("MControlCenter");
+    trayIcon->setToolTip("MSI-LX");
 
     trayIcon->show();
 

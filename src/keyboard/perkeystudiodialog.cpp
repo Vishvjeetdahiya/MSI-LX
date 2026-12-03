@@ -1,5 +1,6 @@
 #include "perkeystudiodialog.h"
 #include "klc_controller.h"
+#include "settings.h"
 
 #include <QPainter>
 #include <QPen>
@@ -657,7 +658,7 @@ QMap<int, QColor> PerKeyStudioDialog::currentKeyColorsMap() const {
 }
 
 void PerKeyStudioDialog::loadProfiles() {
-    QSettings s("MControlCenter");
+    QSettings s(Settings::storageName());
     QStringList customModes = s.value("KeyboardStudio/CustomModes").toStringList();
     for (const auto &name : customModes) {
         if (m_modeCombo->findText(name) == -1) {
@@ -682,7 +683,7 @@ void PerKeyStudioDialog::loadProfiles() {
 }
 
 void PerKeyStudioDialog::applyModeColors(const QString &modeName) {
-    QSettings s("MControlCenter");
+    QSettings s(Settings::storageName());
     QString jsonStr = s.value(QString("KeyboardStudio/ProfileData/%1").arg(modeName)).toString();
     if (!jsonStr.isEmpty()) {
         QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
@@ -929,7 +930,7 @@ void PerKeyStudioDialog::onNewModeClicked() {
         return;
     }
 
-    QSettings s("MControlCenter");
+    QSettings s(Settings::storageName());
     QStringList customModes = s.value("KeyboardStudio/CustomModes").toStringList();
     customModes.append(name);
     s.setValue("KeyboardStudio/CustomModes", customModes);
@@ -953,7 +954,7 @@ void PerKeyStudioDialog::onSaveModeClicked() {
         if (!ok || newName.trimmed().isEmpty()) return;
         currentName = newName.trimmed();
 
-        QSettings s("MControlCenter");
+        QSettings s(Settings::storageName());
         QStringList customModes = s.value("KeyboardStudio/CustomModes").toStringList();
         if (!customModes.contains(currentName)) {
             customModes.append(currentName);
@@ -975,7 +976,7 @@ void PerKeyStudioDialog::saveCurrentProfileToSettings(const QString &modeName) {
     QJsonDocument doc(obj);
     QString jsonStr = QString::fromUtf8(doc.toJson(QJsonDocument::Compact));
 
-    QSettings s("MControlCenter");
+    QSettings s(Settings::storageName());
     s.setValue(QString("KeyboardStudio/ProfileData/%1").arg(modeName), jsonStr);
     s.setValue("KeyboardStudio/ActiveMode", modeName);
     s.sync();
@@ -993,7 +994,7 @@ void PerKeyStudioDialog::onDeleteModeClicked() {
                                      QMessageBox::Yes | QMessageBox::No);
     if (res != QMessageBox::Yes) return;
 
-    QSettings s("MControlCenter");
+    QSettings s(Settings::storageName());
     QStringList customModes = s.value("KeyboardStudio/CustomModes").toStringList();
     customModes.removeAll(currentName);
     s.setValue("KeyboardStudio/CustomModes", customModes);

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=MSI-LX
+GenericName=Advanced MSI Laptop Control for Linux
+Comment=Manage power profiles, custom fan curves, and per-key RGB on MSI laptops
+Type=Application
+Exec=msi-lx
+Terminal=false
+Categories=System;Settings;Utility;
+Keywords=MSI;Fan;RGB;Performance;EC;

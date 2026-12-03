@@ -213,7 +213,7 @@ int evaluateFilteredTarget(int rawTemp, const QVector<int> &speeds,
   return appliedSpeed;
 }
 
-} // namespace
+}
 
 Operate::Operate() = default;
 

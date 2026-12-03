@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.msilx.Helper
+Exec=@MSI_LX_HELPER_EXEC@
+User=root
