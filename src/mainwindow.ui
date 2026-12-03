@@ -1,0 +1,1138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="enabled">
+   <bool>true</bool>
+  </property>
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>580</width>
+    <height>480</height>
+   </rect>
+  </property>
+  <property name="sizePolicy">
+   <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+    <horstretch>0</horstretch>
+    <verstretch>0</verstretch>
+   </sizepolicy>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>580</width>
+    <height>480</height>
+   </size>
+  </property>
+  <property name="maximumSize">
+   <size>
+    <width>580</width>
+    <height>480</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string notr="true">MControlCenter</string>
+  </property>
+  <property name="setWindowOpacity" stdset="0">
+   <string/>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <property name="enabled">
+    <bool>true</bool>
+   </property>
+   <layout class="QGridLayout" name="gridLayout_3">
+    <item row="0" column="0">
+     <widget class="QTabWidget" name="tabWidget">
+      <property name="enabled">
+       <bool>true</bool>
+      </property>
+      <property name="sizePolicy">
+       <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+        <horstretch>0</horstretch>
+        <verstretch>0</verstretch>
+       </sizepolicy>
+      </property>
+      <property name="minimumSize">
+       <size>
+        <width>0</width>
+        <height>0</height>
+       </size>
+      </property>
+      <property name="baseSize">
+       <size>
+        <width>0</width>
+        <height>0</height>
+       </size>
+      </property>
+      <property name="layoutDirection">
+       <enum>Qt::LayoutDirection::LeftToRight</enum>
+      </property>
+      <property name="autoFillBackground">
+       <bool>true</bool>
+      </property>
+      <property name="tabPosition">
+       <enum>QTabWidget::TabPosition::North</enum>
+      </property>
+      <property name="tabShape">
+       <enum>QTabWidget::TabShape::Rounded</enum>
+      </property>
+      <property name="currentIndex">
+       <number>0</number>
+      </property>
+      <property name="documentMode">
+       <bool>true</bool>
+      </property>
+      <property name="tabsClosable">
+       <bool>false</bool>
+      </property>
+      <property name="movable">
+       <bool>true</bool>
+      </property>
+      <property name="tabBarAutoHide">
+       <bool>true</bool>
+      </property>
+      <widget class="QWidget" name="overviewTab">
+       <property name="maximumSize">
+        <size>
+         <width>16777215</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <attribute name="icon">
+        <iconset theme="computer"/>
+       </attribute>
+       <attribute name="title">
+        <string>Overview</string>
+       </attribute>
+       <layout class="QGridLayout" name="gridLayout_11">
+        <item row="0" column="0">
+         <layout class="QGridLayout" name="gridLayout_12">
+          <item row="0" column="3">
+           <widget class="Line" name="line_6">
+            <property name="minimumSize">
+             <size>
+              <width>35</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="frameShadow">
+             <enum>QFrame::Shadow::Sunken</enum>
+            </property>
+            <property name="orientation">
+             <enum>Qt::Orientation::Vertical</enum>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="2">
+           <spacer name="horizontalSpacer_2">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item row="0" column="4">
+           <spacer name="horizontalSpacer">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item row="0" column="6">
+           <spacer name="horizontalSpacer_4">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>58</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item row="0" column="0">
+           <spacer name="horizontalSpacer_5">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item row="0" column="1">
+           <layout class="QGridLayout" name="gridLayout_8">
+            <item row="0" column="0">
+             <widget class="QLabel" name="activeCoresLabel">
+              <property name="text">
+               <string>Active threads:</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="QLabel" name="activeCoresValueLabel">
+              <property name="text">
+               <string notr="true">-</string>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignmentFlag::AlignCenter</set>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item row="0" column="5">
+           <layout class="QVBoxLayout" name="verticalLayout_2">
+            <property name="topMargin">
+             <number>1</number>
+            </property>
+            <item>
+             <widget class="QCheckBox" name="usbPowerShareCheckBox">
+              <property name="text">
+               <string>USB Power</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QCheckBox" name="webCamCheckBox">
+              <property name="text">
+               <string>WebCam</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QCheckBox" name="coolerBoostCheckBox">
+              <property name="minimumSize">
+               <size>
+                <width>0</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>Cooler Boost</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </item>
+        <item row="1" column="0">
+         <widget class="QGroupBox" name="hardwareProfilesGroupBox">
+          <property name="title">
+           <string>Hardware Performance Profiles</string>
+          </property>
+          <layout class="QHBoxLayout" name="horizontalLayout_profiles">
+           <item>
+            <widget class="QRadioButton" name="batterySaverRadioButton">
+             <property name="text">
+              <string>Battery Saver</string>
+             </property>
+             <property name="toolTip">
+              <string>PL1 15W / PL2 25W | 7 Active Threads (cpu0 + 4 E-cores + 2 LP-E) | dGPU Low Power (5W) | Power Governor (Turbo Off)</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="balancedProfileRadioButton">
+             <property name="text">
+              <string>Balanced</string>
+             </property>
+             <property name="toolTip">
+              <string>PL1 20W / PL2 35W | 12 Active Threads (1 P-core + 8 E-cores + 2 LP-E) | dGPU OFF | Balanced Governor (Turbo On)</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="performanceProfileRadioButton">
+             <property name="text">
+              <string>Performance</string>
+             </property>
+             <property name="toolTip">
+              <string>PL1 110W / PL2 160W | All 22 Threads Active | dGPU ON (90W) | Performance Governor (Turbo On)</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QRadioButton" name="aiModeRadioButton">
+             <property name="text">
+              <string>AI Mode</string>
+             </property>
+             <property name="toolTip">
+              <string>PL1 110W / PL2 160W | All 22 Threads Active | dGPU ON (90W, Clocks Locked 1650/2100MHz) | Performance Governor</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="cpuTab">
+       <attribute name="title">
+        <string>CPU Cores</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="cpuVerticalLayout">
+        <property name="spacing">
+         <number>8</number>
+        </property>
+        <property name="leftMargin">
+         <number>9</number>
+        </property>
+        <property name="topMargin">
+         <number>9</number>
+        </property>
+        <property name="rightMargin">
+         <number>9</number>
+        </property>
+        <property name="bottomMargin">
+         <number>9</number>
+        </property>
+        <item>
+         <widget class="QGroupBox" name="pCoresGroupBox">
+          <property name="title">
+           <string>P-Cores (Performance Cores 0–5 — 12 Threads)</string>
+          </property>
+          <layout class="QGridLayout" name="pCoresGridLayout">
+           <property name="horizontalSpacing">
+            <number>20</number>
+           </property>
+           <property name="verticalSpacing">
+            <number>12</number>
+           </property>
+           <item row="0" column="0">
+            <widget class="QCheckBox" name="cpu0CheckBox">
+             <property name="enabled">
+              <bool>false</bool>
+             </property>
+             <property name="text">
+              <string>CPU 0 (Core 0, Boot)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+             <property name="toolTip">
+              <string>Primary boot core (cannot be offlined in Linux)</string>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QCheckBox" name="cpu5CheckBox">
+             <property name="text">
+              <string>CPU 5 (Core 0, HT)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="2">
+            <widget class="QCheckBox" name="cpu1CheckBox">
+             <property name="text">
+              <string>CPU 1 (Core 1)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="0">
+            <widget class="QCheckBox" name="cpu2CheckBox">
+             <property name="text">
+              <string>CPU 2 (Core 1, HT)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="1">
+            <widget class="QCheckBox" name="cpu3CheckBox">
+             <property name="text">
+              <string>CPU 3 (Core 2)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="2">
+            <widget class="QCheckBox" name="cpu4CheckBox">
+             <property name="text">
+              <string>CPU 4 (Core 2, HT)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="0">
+            <widget class="QCheckBox" name="cpu6CheckBox">
+             <property name="text">
+              <string>CPU 6 (Core 3)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="1">
+            <widget class="QCheckBox" name="cpu7CheckBox">
+             <property name="text">
+              <string>CPU 7 (Core 3, HT)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="2">
+            <widget class="QCheckBox" name="cpu8CheckBox">
+             <property name="text">
+              <string>CPU 8 (Core 4)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="3" column="0">
+            <widget class="QCheckBox" name="cpu9CheckBox">
+             <property name="text">
+              <string>CPU 9 (Core 4, HT)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="3" column="1">
+            <widget class="QCheckBox" name="cpu10CheckBox">
+             <property name="text">
+              <string>CPU 10 (Core 5)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="3" column="2">
+            <widget class="QCheckBox" name="cpu11CheckBox">
+             <property name="text">
+              <string>CPU 11 (Core 5, HT)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="eCoresGroupBox">
+          <property name="title">
+           <string>E-Cores (Efficient Cores 6–13 — 8 Threads)</string>
+          </property>
+          <layout class="QGridLayout" name="eCoresGridLayout">
+           <property name="horizontalSpacing">
+            <number>20</number>
+           </property>
+           <property name="verticalSpacing">
+            <number>12</number>
+           </property>
+           <item row="0" column="0">
+            <widget class="QCheckBox" name="cpu12CheckBox">
+             <property name="text">
+              <string>CPU 12 (Core 6)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QCheckBox" name="cpu13CheckBox">
+             <property name="text">
+              <string>CPU 13 (Core 7)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="2">
+            <widget class="QCheckBox" name="cpu14CheckBox">
+             <property name="text">
+              <string>CPU 14 (Core 8)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="0">
+            <widget class="QCheckBox" name="cpu15CheckBox">
+             <property name="text">
+              <string>CPU 15 (Core 9)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="1">
+            <widget class="QCheckBox" name="cpu16CheckBox">
+             <property name="text">
+              <string>CPU 16 (Core 10)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="2">
+            <widget class="QCheckBox" name="cpu17CheckBox">
+             <property name="text">
+              <string>CPU 17 (Core 11)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="0">
+            <widget class="QCheckBox" name="cpu18CheckBox">
+             <property name="text">
+              <string>CPU 18 (Core 12)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="1">
+            <widget class="QCheckBox" name="cpu19CheckBox">
+             <property name="text">
+              <string>CPU 19 (Core 13)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="lpCoresGroupBox">
+          <property name="title">
+           <string>Low-Power E-Cores (SoC Island Cores 14–15 — 2 Threads)</string>
+          </property>
+          <layout class="QHBoxLayout" name="lpCoresHLayout">
+           <property name="spacing">
+            <number>20</number>
+           </property>
+           <item>
+            <widget class="QCheckBox" name="cpu20CheckBox">
+             <property name="text">
+              <string>CPU 20 (LP Core 14)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QCheckBox" name="cpu21CheckBox">
+             <property name="text">
+              <string>CPU 21 (LP Core 15)</string>
+             </property>
+             <property name="checked">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="lpCoresSpacer">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="automationHLayout">
+          <item>
+           <widget class="QCheckBox" name="autoDropPCoresCheckBox">
+            <property name="text">
+             <string>Auto-offline P-Cores on battery power</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+            <property name="toolTip">
+             <string>Automatically turns off all P-Cores (cpu1-cpu11) on battery to run silently on E-Cores and LP-E cores.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="automationSpacer">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="dropPCoresButton">
+            <property name="text">
+             <string>Drop P-Cores</string>
+            </property>
+            <property name="toolTip">
+             <string>Offline all P-Cores (cpu1-cpu11) immediately</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="allCoresOnlineButton">
+            <property name="text">
+             <string>All Online</string>
+            </property>
+            <property name="toolTip">
+             <string>Online all 22 threads immediately</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="fanControlTab">
+       <attribute name="title">
+        <string>Fan control</string>
+       </attribute>
+       <layout class="QGridLayout" name="gridLayout_9">
+        <item row="0" column="0">
+         <widget class="QScrollArea" name="scrollArea">
+          <property name="frameShape">
+           <enum>QFrame::Shape::NoFrame</enum>
+          </property>
+          <property name="widgetResizable">
+           <bool>true</bool>
+          </property>
+          <widget class="QWidget" name="scrollAreaWidgetContents_3">
+           <property name="geometry">
+            <rect>
+             <x>0</x>
+             <y>0</y>
+             <width>544</width>
+             <height>414</height>
+            </rect>
+           </property>
+           <layout class="QGridLayout" name="gridLayout_7">
+            <item row="0" column="0">
+             <widget class="QCheckBox" name="advancedFanControlCheckBox">
+              <property name="text">
+               <string>Enable advanced fan control</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="0">
+             <widget class="QTabWidget" name="fanControlTabWidget">
+              <property name="enabled">
+               <bool>false</bool>
+              </property>
+              <property name="currentIndex">
+               <number>0</number>
+              </property>
+              <widget class="QWidget" name="tabWidgetPage1">
+               <attribute name="title">
+                <string>CPU Fan</string>
+               </attribute>
+               <layout class="QVBoxLayout" name="fan1VLayout">
+                <item>
+                 <widget class="FanCurveWidget" name="fan1CurveWidget" native="true">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <property name="minimumSize">
+                   <size>
+                    <width>320</width>
+                    <height>220</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+              <widget class="QWidget" name="tabWidgetPage2">
+               <attribute name="title">
+                <string>GPU Fan</string>
+               </attribute>
+               <layout class="QVBoxLayout" name="fan2VLayout">
+                <item>
+                 <widget class="FanCurveWidget" name="fan2CurveWidget" native="true">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <property name="minimumSize">
+                   <size>
+                    <width>320</width>
+                    <height>220</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </widget>
+            </item>
+            <item row="2" column="0">
+             <layout class="QHBoxLayout" name="horizontalLayout">
+              <item>
+               <widget class="QPushButton" name="fanSpeedResetButton">
+                <property name="enabled">
+                 <bool>false</bool>
+                </property>
+                <property name="text">
+                 <string>Reset</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="fanSpeedApplyButton">
+                <property name="enabled">
+                 <bool>false</bool>
+                </property>
+                <property name="text">
+                 <string>Apply</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+           </layout>
+          </widget>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="keyboardTab">
+       <attribute name="title">
+        <string>Keyboard</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="keyboardMainLayout">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>16</number>
+        </property>
+        <property name="topMargin">
+         <number>16</number>
+        </property>
+        <property name="rightMargin">
+         <number>16</number>
+        </property>
+        <property name="bottomMargin">
+         <number>16</number>
+        </property>
+        <item>
+         <layout class="QHBoxLayout" name="keyboardTopActionsLayout">
+          <item>
+           <widget class="QCheckBox" name="chassisLightCheckBox">
+            <property name="text">
+             <string>Chassis Light</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="keyboardTopSpacer">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="perKeyStudioButton">
+            <property name="toolTip">
+             <string>Per-Key RGB Studio: Click to visually customize every key and make custom lighting modes</string>
+            </property>
+            <property name="text">
+             <string>Per-Key Studio</string>
+            </property>
+            <property name="styleSheet">
+             <string notr="true">QPushButton { background-color: #2b2e33; border: 1px solid #5a5d62; border-radius: 4px; padding: 6px 16px; font-weight: bold; color: #ffffff; } QPushButton:hover { background-color: #383c42; border-color: #70767e; } QPushButton:pressed { background-color: #202226; border-color: #44484e; }</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="keyboardModeGroupBox">
+          <property name="title">
+           <string>Lighting Effect &amp; Profile</string>
+          </property>
+          <layout class="QGridLayout" name="keyboardModeGridLayout">
+           <property name="spacing">
+            <number>10</number>
+           </property>
+           <item row="0" column="0">
+            <widget class="QLabel" name="labelKbMode">
+             <property name="text">
+              <string>Effect Mode:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QComboBox" name="keyboardModeComboBox">
+             <item>
+              <property name="text">
+               <string>Static (Firmware - 0% CPU)</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Reactive Typing</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Rainbow Wave (Left to Right)</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Rainbow Vortex (Spiral)</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Liquid Plasma (Color Warp)</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Shockwave Ripple (Reactive)</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Inferno Firestorm</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Matrix Digital Rain</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Aurora Borealis</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Cosmic Starlight (Sparkle)</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>Off</string>
+              </property>
+             </item>
+            </widget>
+           </item>
+           <item row="1" column="0">
+            <widget class="QLabel" name="labelPrimaryColor">
+             <property name="text">
+              <string>Primary / Base Color:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="1">
+            <layout class="QHBoxLayout" name="primaryColorLayout">
+             <item>
+              <widget class="QPushButton" name="keyboardPrimaryColorButton">
+               <property name="text">
+                <string>Choose Color...</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="keyboardPrimaryColorPreview">
+               <property name="minimumSize">
+                <size>
+                 <width>40</width>
+                 <height>24</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>60</width>
+                 <height>24</height>
+                </size>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">background-color: #F527C5; border-radius: 4px; border: 1px solid #555;</string>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="keyboardPrimaryColorHexLabel">
+               <property name="text">
+                <string>#F527C5</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item row="2" column="0">
+            <widget class="QLabel" name="labelSecondaryColor">
+             <property name="text">
+              <string>Active Keypress Color:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="1">
+            <layout class="QHBoxLayout" name="secondaryColorLayout">
+             <item>
+              <widget class="QPushButton" name="keyboardSecondaryColorButton">
+               <property name="text">
+                <string>Choose Color...</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="keyboardSecondaryColorPreview">
+               <property name="minimumSize">
+                <size>
+                 <width>40</width>
+                 <height>24</height>
+                </size>
+               </property>
+               <property name="maximumSize">
+                <size>
+                 <width>60</width>
+                 <height>24</height>
+                </size>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">background-color: #EDA3FF; border-radius: 4px; border: 1px solid #555;</string>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="keyboardSecondaryColorHexLabel">
+               <property name="text">
+                <string>#EDA3FF</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item row="3" column="0">
+            <widget class="QLabel" name="labelBrightness">
+             <property name="text">
+              <string>Brightness:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="3" column="1">
+            <layout class="QHBoxLayout" name="brightnessLayout">
+             <item>
+              <widget class="QSlider" name="keyboardBrightnessSlider">
+               <property name="maximum">
+                <number>100</number>
+               </property>
+               <property name="value">
+                <number>100</number>
+               </property>
+               <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="keyboardBrightnessValueLabel">
+               <property name="minimumSize">
+                <size>
+                 <width>45</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>100%</string>
+               </property>
+               <property name="alignment">
+                <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item row="4" column="0">
+            <widget class="QLabel" name="labelSpeed">
+             <property name="text">
+              <string>Animation Speed / Fade:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="4" column="1">
+            <layout class="QHBoxLayout" name="speedLayout">
+             <item>
+              <widget class="QSlider" name="keyboardSpeedSlider">
+               <property name="minimum">
+                <number>2</number>
+               </property>
+               <property name="maximum">
+                <number>40</number>
+               </property>
+               <property name="value">
+                <number>15</number>
+               </property>
+               <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="keyboardSpeedValueLabel">
+               <property name="minimumSize">
+                <size>
+                 <width>45</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>1.5s</string>
+               </property>
+               <property name="alignment">
+                <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="applyActionsLayout">
+          <item>
+           <widget class="QPushButton" name="keyboardTurnOffButton">
+            <property name="text">
+             <string>Turn Off LEDs</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="kbApplySpacer">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="keyboardApplyButton">
+            <property name="text">
+             <string>Apply Lighting</string>
+            </property>
+            <property name="styleSheet">
+             <string notr="true">QPushButton { background-color: #2b2e33; border: 1px solid #5a5d62; border-radius: 4px; padding: 6px 16px; font-weight: 600; color: #ffffff; } QPushButton:hover { background-color: #383c42; border-color: #70767e; } QPushButton:pressed { background-color: #202226; }</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <spacer name="kbVerticalSpacer">
+          <property name="orientation">
+           <enum>Qt::Orientation::Vertical</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>20</width>
+            <height>40</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <tabstops>
+  <tabstop>scrollArea</tabstop>
+  <tabstop>fanSpeedResetButton</tabstop>
+  <tabstop>fanSpeedApplyButton</tabstop>
+ </tabstops>
+ <resources/>
+ <connections/>
+
+ <customwidgets>
+  <customwidget>
+   <class>FanCurveWidget</class>
+   <extends>QWidget</extends>
+   <header>fancurvewidget.h</header>
+   <container>0</container>
+  </customwidget>
+ </customwidgets>
+</ui>

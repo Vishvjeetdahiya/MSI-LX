@@ -1,0 +1,45 @@
+# CMake & build artifacts
+build/
+cmake-build-*/
+out/
+CMakeFiles/
+CMakeCache.txt
+CMakeScripts/
+cmake_install.cmake
+install_manifest.txt
+Makefile
+compile_commands.json
+*_autogen/
+mocs_compilation.cpp
+ui_*.h
+qrc_*.cpp
+
+# Compiled binaries & libraries
+*.o
+*.obj
+*.lo
+*.la
+*.a
+*.so
+*.so.*
+mcontrolcenter
+mcontrolcenter-helper
+msi-lx
+msi-lx-helper
+
+# IDE, indexer & desktop metadata
+.cache/
+.vscode/
+.idea/
+.directory
+*.user
+*.user.*
+*.autosave
+
+# Local configs, backups & logs
+*.conf.bak
+*.orig
+*.rej
+*.log
+core
+core.*

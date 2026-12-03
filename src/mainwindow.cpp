@@ -1,0 +1,754 @@
+#include "mainwindow.h"
+#include "./ui_mainwindow.h"
+#include "operate.h"
+#include "settings.h"
+#include <QTimer>
+#include <QColorDialog>
+#include <QDBusConnection>
+#include "keyboard/perkeystudiodialog.h"
+
+Operate operate;
+PowerMonitor powerMonitor;
+
+bool isActive = false;
+bool isUpdateDataError = false;
+
+QTimer *realtimeUpdateTimer = new QTimer;
+
+MainWindow::MainWindow(QWidget *parent)
+        : QMainWindow(parent), ui(new Ui::MainWindow) {
+    ui->setupUi(this);
+
+    connect(ui->advancedFanControlCheckBox, &QCheckBox::toggled, this, &MainWindow::setFanModeAdvanced);
+
+    fan1Curve = ui->fan1CurveWidget;
+    fan2Curve = ui->fan2CurveWidget;
+
+    connect(fan1Curve, &FanCurveWidget::curveChanged, this, &MainWindow::checkFanSettingsChanged);
+    connect(fan2Curve, &FanCurveWidget::curveChanged, this, &MainWindow::checkFanSettingsChanged);
+
+    connect(ui->fanSpeedResetButton, &QPushButton::clicked, this, &MainWindow::updateFanSpeedSettings);
+    connect(ui->fanSpeedApplyButton, &QPushButton::clicked, this, &MainWindow::setFanSpeedSettings);
+
+    connect(qApp, &QGuiApplication::saveStateRequest, this, &MainWindow::saveStateRequest);
+
+    MainWindow::setWindowIcon(QIcon(":/images/AppIcon"));
+    Settings s;
+    if (s.isValueExist("MainWindow/Width") && s.isValueExist("MainWindow/Height"))
+        MainWindow::resize(s.getValue("MainWindow/Width").toInt(), s.getValue("MainWindow/Height").toInt());
+
+    createTrayIcon();
+
+    ui->tabWidget->tabBar()->setExpanding(true);
+    setTabsEnabled(false);
+
+    QTimer::singleShot(0, this, [this]() {
+        if (!operate.isMsiEcLoaded()) {
+            qWarning() << "[MainWindow] The msi-ec module is not detected.";
+        }
+
+        if (!operate.isEcSysModuleLoaded()) {
+            (void)operate.loadEcSysModule();
+        }
+
+        (void)operate.updateEcData();
+        updateData();
+    });
+
+    connect(realtimeUpdateTimer, &QTimer::timeout, this, &MainWindow::realtimeUpdate);
+    setUpdateInterval(1000);
+
+    connect(&timerSleepWatcher, &QTimer::timeout, this, &MainWindow::timerSleepTimeout);
+    timerSleepWatcher.setInterval(10 * 1000);
+    timerSleepWatcher.start();
+
+    QDBusConnection::systemBus().connect(
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+        "PrepareForSleep",
+        this,
+        SLOT(onPrepareForSleep(bool))
+    );
+
+    cpuCheckBoxes = {
+        ui->cpu0CheckBox,  ui->cpu1CheckBox,  ui->cpu2CheckBox,  ui->cpu3CheckBox,
+        ui->cpu4CheckBox,  ui->cpu5CheckBox,  ui->cpu6CheckBox,  ui->cpu7CheckBox,
+        ui->cpu8CheckBox,  ui->cpu9CheckBox,  ui->cpu10CheckBox, ui->cpu11CheckBox,
+        ui->cpu12CheckBox, ui->cpu13CheckBox, ui->cpu14CheckBox, ui->cpu15CheckBox,
+        ui->cpu16CheckBox, ui->cpu17CheckBox, ui->cpu18CheckBox, ui->cpu19CheckBox,
+        ui->cpu20CheckBox, ui->cpu21CheckBox
+    };
+
+    for (int i = 1; i <= 21; ++i) {
+        connect(cpuCheckBoxes[i], &QCheckBox::clicked, this, [this, i](bool checked) {
+            setCpuCoreOnline(i, checked);
+        });
+    }
+
+    connect(ui->batterySaverRadioButton, &QRadioButton::toggled, this, [this](bool checked) {
+        if (checked) applyHardwareProfile(HardwareProfile::BatterySaver);
+    });
+    connect(ui->balancedProfileRadioButton, &QRadioButton::toggled, this, [this](bool checked) {
+        if (checked) applyHardwareProfile(HardwareProfile::Balanced);
+    });
+    connect(ui->performanceProfileRadioButton, &QRadioButton::toggled, this, [this](bool checked) {
+        if (checked) applyHardwareProfile(HardwareProfile::Performance);
+    });
+    connect(ui->aiModeRadioButton, &QRadioButton::toggled, this, [this](bool checked) {
+        if (checked) applyHardwareProfile(HardwareProfile::AIMode);
+    });
+
+    connect(&powerMonitor, &PowerMonitor::acDcStateChanged, this, &MainWindow::onAcDcStateChanged);
+    connect(&powerMonitor, &PowerMonitor::pCoresStateChanged, this, &MainWindow::updateCpuTopologyState);
+
+    initKeyboardControls();
+}
+
+MainWindow::~MainWindow() {
+    delete ui;
+}
+
+void MainWindow::setUpdateDataError(bool error) {
+    isUpdateDataError = error;
+}
+
+void MainWindow::setTabsEnabled(bool enabled) {
+    ui->overviewTab->setEnabled(enabled);
+    ui->cpuTab->setEnabled(enabled);
+    ui->fanControlTab->setEnabled(enabled);
+    ui->keyboardTab->setEnabled(true);
+}
+
+void MainWindow::startRealtimeUpdate() const {
+    realtimeUpdateTimer->start();
+}
+
+void MainWindow::stopRealtimeUpdate() const {
+    realtimeUpdateTimer->stop();
+}
+
+void MainWindow::setUpdateInterval(int msec) const {
+    realtimeUpdateTimer->setInterval(msec);
+}
+
+void MainWindow::realtimeUpdate() {
+    updateData();
+    operate.updateEcDataAsync();
+}
+
+void MainWindow::updateData() {
+    if (!isUpdateDataError && (operate.isMsiEcLoaded() || operate.isEcSysModuleLoaded())) {
+        if (!isActive) {
+            operate.doProbe();
+            setTabsEnabled(true);
+            loadConfigs();
+            isActive = true;
+        }
+        operate.tickCustomFanCurves();
+        if (!MainWindow::isHidden()) {
+            updateWebCamState();
+            updateChassisLightState();
+            updateCpuTopologyState();
+            updateFanLiveStatus();
+        }
+    } else {
+        setTabsEnabled(false);
+        isActive = false;
+        fan1Curve->clearLiveStatus();
+        fan2Curve->clearLiveStatus();
+    }
+}
+
+void MainWindow::loadConfigs() {
+    operate.loadSettings();
+    (void)operate.updateEcData();
+    updateCoolerBoostState();
+    updateChassisLightState();
+    updateCpuTopologyState();
+    {
+        Settings s;
+        bool autoDrop = s.isValueExist("Settings/AutoDropPCores") ? s.getValue("Settings/AutoDropPCores").toBool() : false;
+        powerMonitor.setAutoDropPCoresEnabled(autoDrop);
+        ui->autoDropPCoresCheckBox->setChecked(autoDrop);
+    }
+
+    updateProfileUi(operate.getHardwareProfile());
+    ui->fanControlTabWidget->setTabEnabled(1, operate.isFan2Support());
+    updateFanSpeedSettings();
+
+    if (operate.isUsbPowerShareSupport()) {
+        updateUsbPowerShareState();
+    } else {
+        ui->usbPowerShareCheckBox->setEnabled(false);
+    }
+
+    if (operate.isWebCamOffSupport()) {
+        updateWebCamState();
+    } else {
+        ui->webCamCheckBox->setEnabled(false);
+    }
+
+    if (operate.isFanModeAdvancedEnabled()) {
+        startRealtimeUpdate();
+    }
+}
+
+void MainWindow::updateUsbPowerShareState() {
+    ui->usbPowerShareCheckBox->setChecked(operate.getUsbPowerShareState());
+}
+
+void MainWindow::updateWebCamState() const {
+    ui->webCamCheckBox->setChecked(operate.getWebCamState());
+}
+
+void MainWindow::updateCoolerBoostState() const {
+    ui->coolerBoostCheckBox->setChecked(operate.getCoolerBoostState());
+    coolerBoostAction->setChecked(operate.getCoolerBoostState());
+}
+
+void MainWindow::updateChassisLightState() const {
+    if (operate.isChassisLightSupport()) {
+        ui->chassisLightCheckBox->setEnabled(true);
+        bool state = operate.getChassisLightState();
+        if (ui->chassisLightCheckBox->isChecked() != state) {
+            QSignalBlocker blocker(ui->chassisLightCheckBox);
+            ui->chassisLightCheckBox->setChecked(state);
+        }
+        if (chassisLightAction && chassisLightAction->isChecked() != state) {
+            QSignalBlocker blocker(chassisLightAction);
+            chassisLightAction->setChecked(state);
+        }
+    } else {
+        ui->chassisLightCheckBox->setEnabled(false);
+        if (chassisLightAction)
+            chassisLightAction->setEnabled(false);
+    }
+}
+
+void MainWindow::updateCpuTopologyState() {
+    quint32 mask = operate.getOnlineCpuMask();
+    int onlineCount = 0;
+    for (int i = 0; i <= 21; ++i) {
+        bool online = (mask & (1U << i)) != 0;
+        if (online)
+            onlineCount++;
+        if (i < cpuCheckBoxes.size() && cpuCheckBoxes[i]) {
+            if (cpuCheckBoxes[i]->isChecked() != online) {
+                QSignalBlocker blocker(cpuCheckBoxes[i]);
+                cpuCheckBoxes[i]->setChecked(online);
+            }
+        }
+    }
+    ui->activeCoresValueLabel->setText(QString("%1 / 22").arg(onlineCount));
+}
+
+void MainWindow::updateFanSpeedSettings() {
+    bool advanced = operate.isFanModeAdvancedEnabled() ||
+                    operate.getFanMode() == fan_mode::advanced_fan_mode;
+    {
+        const QSignalBlocker b(ui->advancedFanControlCheckBox);
+        ui->advancedFanControlCheckBox->setChecked(advanced);
+    }
+    ui->fanControlTabWidget->setEnabled(advanced);
+
+    fan1Curve->setPoints(operate.getFan1SpeedSettings(), operate.getFan1TempSettings());
+    fan2Curve->setPoints(operate.getFan2SpeedSettings(), operate.getFan2TempSettings());
+
+    checkFanSettingsChanged();
+    updateFanLiveStatus();
+}
+
+void MainWindow::updateFanLiveStatus() const {
+    if (!isActive || isUpdateDataError) {
+        fan1Curve->clearLiveStatus();
+        fan2Curve->clearLiveStatus();
+        return;
+    }
+
+    int cpuTemp = operate.getCpuTemp();
+    if (cpuTemp >= 0) {
+        fan1Curve->setLiveStatus(cpuTemp, operate.getFan1TargetSpeed(), operate.getFan1Rpm());
+    } else {
+        fan1Curve->clearLiveStatus();
+    }
+
+    if (operate.isFan2Support()) {
+        int gpuTemp = operate.getGpuTemp();
+        if (gpuTemp >= 0) {
+            fan2Curve->setLiveStatus(gpuTemp, operate.getFan2TargetSpeed(), operate.getFan2Rpm());
+        } else {
+            fan2Curve->clearLiveStatus();
+        }
+    }
+}
+
+void MainWindow::setCoolerBoostState(bool enabled) const {
+    operate.setCoolerBoostState(enabled);
+    if (!enabled)
+        operate.tickCustomFanCurves(true);
+    if (operate.updateEcData()) {
+        updateCoolerBoostState();
+        updateFanLiveStatus();
+    }
+}
+
+void MainWindow::setChassisLightState(bool enabled) const {
+    operate.setChassisLightState(enabled);
+    if (operate.updateEcData())
+        updateChassisLightState();
+}
+
+void MainWindow::setCpuCoreOnline(int cpuIndex, bool online) {
+    (void)operate.setCpuCoreOnline(cpuIndex, online);
+    updateCpuTopologyState();
+}
+
+void MainWindow::setFanSpeedSettings() {
+    (void)operate.updateEcData();
+    operate.setFan1SpeedSettings(fan1Curve->getSpeeds());
+    operate.setFan1TempSettings(fan1Curve->getTemps());
+    operate.setFan2SpeedSettings(fan2Curve->getSpeeds());
+    operate.setFan2TempSettings(fan2Curve->getTemps());
+    operate.tickCustomFanCurves(true);
+    if (operate.updateEcData()) {
+        checkFanSettingsChanged();
+        updateFanLiveStatus();
+    }
+}
+
+void MainWindow::setFanModeAdvanced(bool enabled) const {
+    operate.setFanModeAdvanced(enabled);
+    (void)operate.updateEcData();
+    ui->fanControlTabWidget->setEnabled(enabled);
+    if (enabled) {
+        startRealtimeUpdate();
+        checkFanSettingsChanged();
+    } else {
+        ui->fanSpeedResetButton->setEnabled(false);
+        ui->fanSpeedApplyButton->setEnabled(false);
+        if (MainWindow::isHidden())
+            stopRealtimeUpdate();
+    }
+    updateFanLiveStatus();
+}
+
+void MainWindow::checkFanSettingsChanged() const {
+    bool fanSettingChanged = (fan1Curve->getSpeeds() != operate.getFan1SpeedSettings() ||
+                              fan2Curve->getSpeeds() != operate.getFan2SpeedSettings() ||
+                              fan1Curve->getTemps()  != operate.getFan1TempSettings()  ||
+                              fan2Curve->getTemps()  != operate.getFan2TempSettings());
+    ui->fanSpeedApplyButton->setEnabled(fanSettingChanged);
+    ui->fanSpeedResetButton->setEnabled(fanSettingChanged);
+}
+
+void MainWindow::showEvent(QShowEvent *event) {
+    Q_UNUSED(event);
+    startRealtimeUpdate();
+    updateFanLiveStatus();
+    activateWindow();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event) {
+    if (trayIcon && trayIcon->isVisible()) {
+        if (!operate.isFanModeAdvancedEnabled())
+            stopRealtimeUpdate();
+        MainWindow::hide();
+        event->ignore();
+        return;
+    }
+    quitApp();
+}
+
+void MainWindow::quitApp() const {
+    stopRealtimeUpdate();
+    operate.restoreHardwareFanCurves();
+    operate.closeHelperApp();
+    Settings::setValue("MainWindow/Width", MainWindow::width());
+    Settings::setValue("MainWindow/Height", MainWindow::height());
+    (void)QCoreApplication::quit();
+}
+
+void MainWindow::timerSleepTimeout() {
+    qint64 timeNow = QDateTime::currentMSecsSinceEpoch();
+    if (timeLastWatcherInterval == 0) {
+        timeLastWatcherInterval = timeNow;
+        return;
+    }
+    qint64 msecsSinceTimeout = timeNow - timeLastWatcherInterval;
+    timeLastWatcherInterval = timeNow;
+    if (msecsSinceTimeout > timerSleepWatcher.interval() + 5000) {
+        qInfo() << "[MainWindow] Fallback wake detection triggered (" << msecsSinceTimeout << "ms elapsed).";
+        operate.handleWakeEvent();
+        updateCpuTopologyState();
+        updateFanLiveStatus();
+    }
+}
+
+void MainWindow::onPrepareForSleep(bool goingToSleep) {
+    if (goingToSleep) {
+        qInfo() << "[MainWindow] System is preparing for sleep. Safely suspending hardware control...";
+        klcController.pauseForSleep();
+
+        operate.setFanControlPaused(true);
+        if (realtimeUpdateTimer)
+            realtimeUpdateTimer->stop();
+        operate.restoreHardwareFanCurves();
+        timerSleepWatcher.stop();
+
+        preSleepCpuMask = operate.getOnlineCpuMask();
+        (void)operate.setCpuCoresMask(0x3FFFFF);
+
+        if (operate.isSuperBatterySupport()) {
+            operate.setSuperBatteryState(false);
+        }
+        if (operate.isShiftModeSupport()) {
+            operate.setShiftMode(shift_mode::comfort_mode);
+        }
+
+        (void)operate.setDgpuPciStateAdvanced(true, 60, false);
+    } else {
+        qInfo() << "[MainWindow] System resumed from sleep. Scheduling hardware reinitialization in 1500ms...";
+        QTimer::singleShot(1500, this, [this]() {
+            qInfo() << "[MainWindow] Restoring hardware controls after resume...";
+
+            klcController.resumeFromSleep();
+
+            timeLastWatcherInterval = QDateTime::currentMSecsSinceEpoch();
+            if (realtimeUpdateTimer && (!MainWindow::isHidden() || operate.isFanModeAdvancedEnabled()))
+                realtimeUpdateTimer->start();
+            timerSleepWatcher.start();
+
+            applyHardwareProfile(operate.getHardwareProfile());
+            operate.handleWakeEvent();
+            if (preSleepCpuMask != 0 && preSleepCpuMask != 0x3FFFFF) {
+                (void)operate.setCpuCoresMask(preSleepCpuMask);
+            }
+            updateCpuTopologyState();
+
+            operate.restoreChassisLightState();
+            updateChassisLightState();
+
+            if (operate.updateEcData())
+                updateData();
+            updateFanLiveStatus();
+
+            qInfo() << "[MainWindow] Hardware control restored successfully.";
+        });
+    }
+}
+
+void MainWindow::on_usbPowerShareCheckBox_clicked(bool checked) const {
+    operate.setUsbPowerShareState(checked);
+}
+
+void MainWindow::on_webCamCheckBox_clicked(bool checked) const {
+    operate.setWebCamState(checked);
+    if (operate.updateEcData()) {
+        updateWebCamState();
+    }
+}
+
+void MainWindow::on_chassisLightCheckBox_clicked(bool checked) const {
+    setChassisLightState(checked);
+}
+
+void MainWindow::on_coolerBoostCheckBox_clicked(bool checked) const {
+    if (operate.getCoolerBoostState() != checked)
+        setCoolerBoostState(checked);
+}
+
+void MainWindow::on_allCoresOnlineButton_clicked() {
+    (void)operate.setCpuCoresMask(0x3FFFFF);
+    updateCpuTopologyState();
+}
+
+void MainWindow::on_dropPCoresButton_clicked() {
+    quint32 mask = (operate.getOnlineCpuMask() & ~0x00000FFE) | 1U;
+    (void)operate.setCpuCoresMask(mask);
+    updateCpuTopologyState();
+}
+
+void MainWindow::on_autoDropPCoresCheckBox_toggled(bool checked) {
+    powerMonitor.setAutoDropPCoresEnabled(checked);
+    Settings::setValue("Settings/AutoDropPCores", checked);
+}
+
+void MainWindow::onAcDcStateChanged(bool onBattery) {
+    Q_UNUSED(onBattery);
+    updateCpuTopologyState();
+}
+
+void MainWindow::iconActivated(QSystemTrayIcon::ActivationReason reason) {
+    switch (reason) {
+        case QSystemTrayIcon::Trigger:
+        case QSystemTrayIcon::DoubleClick:
+            if (!MainWindow::isHidden()) {
+                MainWindow::close();
+            } else {
+                MainWindow::showNormal();
+            }
+            break;
+        case QSystemTrayIcon::MiddleClick:
+            break;
+        default:;
+    }
+}
+
+void MainWindow::createTrayIcon() {
+    createActions();
+
+    profileTrayMenu = new QMenu(tr("Hardware Profiles"), this);
+    profileTrayMenu->addAction(batterySaverAction);
+    profileTrayMenu->addAction(balancedAction);
+    profileTrayMenu->addAction(performanceAction);
+    profileTrayMenu->addAction(aiModeAction);
+
+    fanTrayMenu = new QMenu(tr("Cooling"));
+    fanTrayMenu->addAction(coolerBoostAction);
+    if (chassisLightAction)
+        fanTrayMenu->addAction(chassisLightAction);
+
+    trayIconMenu = new QMenu(this);
+    trayIconMenu->addAction(restoreAction);
+    trayIconMenu->addSeparator();
+    trayIconMenu->addMenu(profileTrayMenu);
+    trayIconMenu->addMenu(fanTrayMenu);
+    trayIconMenu->addSeparator();
+    trayIconMenu->addAction(quitAction);
+
+    trayIcon = new QSystemTrayIcon(this);
+    trayIcon->setContextMenu(trayIconMenu);
+    auto icon = QIcon(":/images/AppIcon");
+    trayIcon->setIcon(icon);
+    trayIcon->setToolTip("MControlCenter");
+
+    trayIcon->show();
+
+    connect(trayIcon, &QSystemTrayIcon::activated, this, &MainWindow::iconActivated);
+}
+
+void MainWindow::createActions() {
+    restoreAction = new QAction(tr("Show"), this);
+    connect(restoreAction, &QAction::triggered, this, &MainWindow::showNormal);
+
+    profileActionGroup = new QActionGroup(this);
+
+    batterySaverAction = new QAction(tr("Battery Saver (15W / 7 Cores [P0 + 4 E + 2 LP-E] / dGPU Low Power)"), this);
+    batterySaverAction->setCheckable(true);
+    batterySaverAction->setActionGroup(profileActionGroup);
+    connect(batterySaverAction, &QAction::triggered, this, [this]() {
+        applyHardwareProfile(HardwareProfile::BatterySaver);
+    });
+
+    balancedAction = new QAction(tr("Balanced (20W / 12 Cores / dGPU Off)"), this);
+    balancedAction->setCheckable(true);
+    balancedAction->setActionGroup(profileActionGroup);
+    connect(balancedAction, &QAction::triggered, this, [this]() {
+        applyHardwareProfile(HardwareProfile::Balanced);
+    });
+
+    performanceAction = new QAction(tr("Performance (110W / 22 Cores / dGPU 90W)"), this);
+    performanceAction->setCheckable(true);
+    performanceAction->setActionGroup(profileActionGroup);
+    connect(performanceAction, &QAction::triggered, this, [this]() {
+        applyHardwareProfile(HardwareProfile::Performance);
+    });
+
+    aiModeAction = new QAction(tr("AI Mode (110W / 22 Cores / dGPU Locked)"), this);
+    aiModeAction->setCheckable(true);
+    aiModeAction->setActionGroup(profileActionGroup);
+    connect(aiModeAction, &QAction::triggered, this, [this]() {
+        applyHardwareProfile(HardwareProfile::AIMode);
+    });
+
+    coolerBoostAction = new QAction(tr("Cooler Boost"), this);
+    coolerBoostAction->setCheckable(true);
+    connect(coolerBoostAction, &QAction::triggered, this, &MainWindow::setCoolerBoostState);
+
+    chassisLightAction = new QAction(tr("Chassis Light"), this);
+    chassisLightAction->setCheckable(true);
+    connect(chassisLightAction, &QAction::triggered, this, &MainWindow::setChassisLightState);
+
+    quitAction = new QAction(tr("Quit"), this);
+    connect(quitAction, &QAction::triggered, this, &MainWindow::quitApp);
+}
+
+void MainWindow::applyHardwareProfile(HardwareProfile profile) {
+    operate.setHardwareProfile(profile);
+    (void)operate.updateEcData();
+    updateProfileUi(profile);
+    updateCpuTopologyState();
+    updateChassisLightState();
+}
+
+void MainWindow::updateProfileUi(HardwareProfile profile) {
+    const QSignalBlocker b1(ui->batterySaverRadioButton);
+    const QSignalBlocker b2(ui->balancedProfileRadioButton);
+    const QSignalBlocker b3(ui->performanceProfileRadioButton);
+    const QSignalBlocker b4(ui->aiModeRadioButton);
+
+    ui->batterySaverRadioButton->setChecked(profile == HardwareProfile::BatterySaver);
+    ui->balancedProfileRadioButton->setChecked(profile == HardwareProfile::Balanced);
+    ui->performanceProfileRadioButton->setChecked(profile == HardwareProfile::Performance);
+    ui->aiModeRadioButton->setChecked(profile == HardwareProfile::AIMode);
+
+    if (batterySaverAction) {
+        QSignalBlocker b(batterySaverAction);
+        batterySaverAction->setChecked(profile == HardwareProfile::BatterySaver);
+    }
+    if (balancedAction) {
+        QSignalBlocker b(balancedAction);
+        balancedAction->setChecked(profile == HardwareProfile::Balanced);
+    }
+    if (performanceAction) {
+        QSignalBlocker b(performanceAction);
+        performanceAction->setChecked(profile == HardwareProfile::Performance);
+    }
+    if (aiModeAction) {
+        QSignalBlocker b(aiModeAction);
+        aiModeAction->setChecked(profile == HardwareProfile::AIMode);
+    }
+}
+
+void MainWindow::saveStateRequest(QSessionManager &sessionManager) {
+    sessionManager.setRestartHint(QSessionManager::RestartNever);
+}
+
+void MainWindow::updateColorChip(QLabel *label, QLabel *hexLabel, const QColor &color) {
+    if (!label || !color.isValid()) return;
+    QString hex = color.name(QColor::HexRgb).toUpper();
+    label->setStyleSheet(QString("background-color: %1; border-radius: 4px; border: 1px solid #666;").arg(hex));
+    if (hexLabel) {
+        hexLabel->setText(hex);
+    }
+}
+
+void MainWindow::initKeyboardControls() {
+    Settings s;
+    int mode = s.isValueExist("Keyboard/Mode") ? s.getValue("Keyboard/Mode").toInt() : 0;
+    mode = qBound(0, mode, static_cast<int>(KeyboardLightingMode::Off));
+    QString primaryHex = s.isValueExist("Keyboard/PrimaryColor") ? s.getValue("Keyboard/PrimaryColor").toString() : "#F527C5";
+    QString secondaryHex = s.isValueExist("Keyboard/SecondaryColor") ? s.getValue("Keyboard/SecondaryColor").toString() : "#EDA3FF";
+    int brightness = s.isValueExist("Keyboard/Brightness") ? s.getValue("Keyboard/Brightness").toInt() : 100;
+    int speedVal = s.isValueExist("Keyboard/SpeedVal") ? s.getValue("Keyboard/SpeedVal").toInt() : 15;
+
+    QColor primary(primaryHex);
+    QColor secondary(secondaryHex);
+    auto lightingMode = static_cast<KeyboardLightingMode>(mode);
+
+    {
+        const QSignalBlocker b1(ui->keyboardModeComboBox);
+        const QSignalBlocker b2(ui->keyboardBrightnessSlider);
+        const QSignalBlocker b3(ui->keyboardSpeedSlider);
+
+        ui->keyboardModeComboBox->setCurrentIndex(mode);
+        ui->keyboardBrightnessSlider->setValue(brightness);
+        ui->keyboardBrightnessValueLabel->setText(QString("%1%").arg(brightness));
+        ui->keyboardSpeedSlider->setValue(speedVal);
+        ui->keyboardSpeedValueLabel->setText(QString::number(speedVal / 10.0, 'f', 1) + "s");
+    }
+
+    klcController.setLightingMode(lightingMode);
+    klcController.setPrimaryColor(primary);
+    updateColorChip(ui->keyboardPrimaryColorPreview, ui->keyboardPrimaryColorHexLabel, primary);
+    klcController.setSecondaryColor(secondary);
+    updateColorChip(ui->keyboardSecondaryColorPreview, ui->keyboardSecondaryColorHexLabel, secondary);
+    klcController.setBrightness(brightness);
+    klcController.setSpeed(speedVal / 10.0);
+
+    connect(&klcController, &KlcController::brightnessChanged, this, [this](int newBrightness) {
+        ui->keyboardBrightnessSlider->blockSignals(true);
+        ui->keyboardBrightnessSlider->setValue(newBrightness);
+        ui->keyboardBrightnessSlider->blockSignals(false);
+        ui->keyboardBrightnessValueLabel->setText(QString("%1%").arg(newBrightness));
+        Settings::setValue("Keyboard/Brightness", newBrightness);
+    });
+
+    bool connected = klcController.initialize();
+    Q_UNUSED(connected);
+
+    on_keyboardModeComboBox_currentIndexChanged(mode);
+
+    if (lightingMode != KeyboardLightingMode::Static) {
+        klcController.apply();
+    }
+}
+
+void MainWindow::on_keyboardModeComboBox_currentIndexChanged(int index) {
+    auto mode = static_cast<KeyboardLightingMode>(index);
+    klcController.setLightingMode(mode);
+
+    bool isDualColor = (mode == KeyboardLightingMode::Reactive ||
+                        mode == KeyboardLightingMode::ReactiveRipple);
+    bool usesPrimaryColor = (mode == KeyboardLightingMode::Static || isDualColor);
+    bool isDynamic = (mode != KeyboardLightingMode::Static &&
+                      mode != KeyboardLightingMode::Off);
+
+    ui->keyboardPrimaryColorButton->setEnabled(usesPrimaryColor);
+    ui->keyboardPrimaryColorPreview->setEnabled(usesPrimaryColor);
+    ui->keyboardPrimaryColorHexLabel->setEnabled(usesPrimaryColor);
+
+    ui->keyboardSecondaryColorButton->setEnabled(isDualColor);
+    ui->keyboardSecondaryColorPreview->setEnabled(isDualColor);
+    ui->keyboardSecondaryColorHexLabel->setEnabled(isDualColor);
+
+    ui->keyboardSpeedSlider->setEnabled(isDynamic);
+    ui->keyboardSpeedValueLabel->setEnabled(isDynamic);
+}
+
+void MainWindow::on_keyboardPrimaryColorButton_clicked() {
+    QColor col = QColorDialog::getColor(klcController.getPrimaryColor(), this, tr("Select Primary / Base Color"));
+    if (col.isValid()) {
+        klcController.setPrimaryColor(col);
+        updateColorChip(ui->keyboardPrimaryColorPreview, ui->keyboardPrimaryColorHexLabel, col);
+    }
+}
+
+void MainWindow::on_keyboardSecondaryColorButton_clicked() {
+    QColor col = QColorDialog::getColor(klcController.getSecondaryColor(), this, tr("Select Active / Keypress Color"));
+    if (col.isValid()) {
+        klcController.setSecondaryColor(col);
+        updateColorChip(ui->keyboardSecondaryColorPreview, ui->keyboardSecondaryColorHexLabel, col);
+    }
+}
+
+void MainWindow::on_keyboardBrightnessSlider_valueChanged(int value) {
+    ui->keyboardBrightnessValueLabel->setText(QString("%1%").arg(value));
+    klcController.setBrightness(value);
+}
+
+void MainWindow::on_keyboardSpeedSlider_valueChanged(int value) {
+    ui->keyboardSpeedValueLabel->setText(QString::number(value / 10.0, 'f', 1) + "s");
+    klcController.setSpeed(value / 10.0);
+}
+
+void MainWindow::on_keyboardApplyButton_clicked() {
+    int modeIdx = ui->keyboardModeComboBox->currentIndex();
+    int brightness = ui->keyboardBrightnessSlider->value();
+    int speedVal = ui->keyboardSpeedSlider->value();
+    QString primaryHex = klcController.getPrimaryColor().name(QColor::HexRgb).toUpper();
+    QString secondaryHex = klcController.getSecondaryColor().name(QColor::HexRgb).toUpper();
+
+    Settings::setValue("Keyboard/Mode", modeIdx);
+    Settings::setValue("Keyboard/PrimaryColor", primaryHex);
+    Settings::setValue("Keyboard/SecondaryColor", secondaryHex);
+    Settings::setValue("Keyboard/Brightness", brightness);
+    Settings::setValue("Keyboard/SpeedVal", speedVal);
+
+    klcController.setLightingMode(static_cast<KeyboardLightingMode>(modeIdx));
+    klcController.setBrightness(brightness);
+    klcController.setSpeed(speedVal / 10.0);
+    klcController.apply();
+}
+
+void MainWindow::on_keyboardTurnOffButton_clicked() {
+    ui->keyboardModeComboBox->setCurrentIndex(static_cast<int>(KeyboardLightingMode::Off));
+    Settings::setValue("Keyboard/Mode", static_cast<int>(KeyboardLightingMode::Off));
+    klcController.turnOff();
+}
+
+void MainWindow::on_perKeyStudioButton_clicked() {
+    PerKeyStudioDialog dlg(this, &klcController);
+    dlg.exec();
+}
