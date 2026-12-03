@@ -1,0 +1,74 @@
+name: Build and Stage Install
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Ubuntu Qt6 Build & DESTDIR Install
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            pkg-config \
+            qt6-base-dev \
+            libhidapi-dev \
+            libgl-dev \
+            desktop-file-utils
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCMAKE_INSTALL_LIBEXECDIR=libexec
+
+      - name: Build project
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Verify staged DESTDIR install
+        run: |
+          stage_dir="${RUNNER_TEMP}/msi-lx-stage"
+          rm -rf "${stage_dir}"
+          DESTDIR="${stage_dir}" cmake --install build
+
+          expected_files=(
+            "usr/bin/msi-lx"
+            "usr/libexec/msi-lx-helper"
+            "usr/share/dbus-1/system-services/org.msilx.Helper.service"
+            "usr/share/dbus-1/system.d/msi-lx-helper.conf"
+            "usr/share/applications/msi-lx.desktop"
+            "usr/lib/modprobe.d/msi-lx.conf"
+            "usr/lib/modules-load.d/msi-lx.conf"
+            "usr/share/licenses/msi-lx/LICENSE"
+          )
+
+          for rel_path in "${expected_files[@]}"; do
+            if [ ! -e "${stage_dir}/${rel_path}" ]; then
+              echo "Missing staged file: ${rel_path}" >&2
+              exit 1
+            fi
+          done
+
+          test -x "${stage_dir}/usr/bin/msi-lx"
+          test -x "${stage_dir}/usr/libexec/msi-lx-helper"
+          grep -Fxq "Exec=/usr/libexec/msi-lx-helper" \
+            "${stage_dir}/usr/share/dbus-1/system-services/org.msilx.Helper.service"
+          desktop-file-validate "${stage_dir}/usr/share/applications/msi-lx.desktop"
