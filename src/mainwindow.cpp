@@ -5,6 +5,7 @@
 #include <QTimer>
 #include <QColorDialog>
 #include <QDBusConnection>
+#include <QStyle>
 #include "keyboard/perkeystudiodialog.h"
 
 Operate operate;

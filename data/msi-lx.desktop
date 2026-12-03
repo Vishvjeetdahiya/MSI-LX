@@ -5,5 +5,5 @@ Comment=Manage power profiles, custom fan curves, and per-key RGB on MSI laptops
 Type=Application
 Exec=msi-lx
 Terminal=false
-Categories=System;Settings;Utility;
+Categories=Settings;HardwareSettings;
 Keywords=MSI;Fan;RGB;Performance;EC;

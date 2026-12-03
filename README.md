@@ -110,6 +110,8 @@ sudo apt install build-essential cmake pkg-config qt6-base-dev libhidapi-dev
 ## Building and Installing
 
 ```bash
+git clone https://github.com/Vishvjeetdahiya/MSI-LX.git
+cd MSI-LX
 cmake -B build -S . -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBEXECDIR=libexec
 cmake --build build -j"$(nproc)"
 ```
@@ -172,7 +174,7 @@ On first launch, if `~/.config/MSI-LX.conf` does not exist yet and `~/.config/MC
 
 - CPU core controls and governors assume up to 22 threads (`cpu0`–`cpu21`) with `intel_pstate`.
 - dGPU power/runtime PM targets PCI address `0000:01:00.0` and invokes `nvidia-smi` synchronously in the helper with a minimum `40W` floor.
-- `Balance` / `Battery Saver` tray/UI tooltips retain legacy strings from upstream UI layouts in some places while applying the configured code-level limits.
+- `Balanced` / `Battery Saver` tray/UI tooltips retain legacy strings from upstream UI layouts in some places while applying the configured code-level limits.
 
 ---
 
