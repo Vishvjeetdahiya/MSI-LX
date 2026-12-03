@@ -1,0 +1,34 @@
+name: Bug Report
+description: Report a bug or hardware compatibility issue with MSI-LX
+title: "[Bug]: "
+labels: [ "bug" ]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what happened.
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: System & Hardware Information
+      description: Include laptop model, distro, kernel, and EC details.
+      placeholder: |
+        - Laptop model:
+        - EC firmware (`cat /sys/devices/platform/msi-ec/fw_version`):
+        - Distro & desktop (Wayland/X11):
+        - Kernel (`uname -r`):
+        - Loaded EC modules (`lsmod | grep -E 'ec_sys|acpi_ec|msi_ec'`):
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      description: Exact steps or terminal logs from `msi-lx`.
+    validations:
+      required: true

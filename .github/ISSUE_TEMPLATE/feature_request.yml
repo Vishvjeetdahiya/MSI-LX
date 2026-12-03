@@ -1,0 +1,18 @@
+name: Feature Request
+description: Suggest an improvement or support for new MSI hardware controls
+title: "[Feature]: "
+labels: [ "enhancement" ]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: Describe the functionality you would like to add or improve.
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Target Hardware / Registers (if applicable)
+      description: Mention the MSI model, EC addresses, sysfs attributes, or HID behavior if known.
