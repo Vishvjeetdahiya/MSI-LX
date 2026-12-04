@@ -4,6 +4,13 @@
 
 MSI-LX is a native Qt 6 desktop application and privileged system D-Bus daemon for managing performance profiles, fan curves, CPU core topology, device toggles, and SteelSeries per-key RGB keyboard lighting on MSI laptops running Linux.
 
+> [!WARNING]
+> **Project Status: Under Active Development (Experimental)**
+>
+> **MSI-LX** is currently in its development phase and performs direct, privileged writes to low-level hardware interfaces (Embedded Controller registers, fan tables, CPU/RAPL power limits, GPU power/clock states, and SteelSeries USB HID packets).
+>
+> **Use strictly at your own risk.** If this software misbehaves, bricks an IC/controller/firmware, or causes your computer to malfunction or suffer hardware/data damage, the authors, maintainers, and contributors are **not responsible or liable**.
+
 ---
 
 ## Features
@@ -195,6 +202,13 @@ Because `msi-lx-helper` runs as `root` on the system D-Bus, please review [SECUR
 
 Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE) for the full text.
 
-## Disclaimer
+## Disclaimer & Limitation of Liability
 
-MSI, Micro-Star International, Stealth, Cooler Boost, and SteelSeries are trademarks of their respective owners. **MSI-LX** is an independent, community-maintained open-source project and is not affiliated with, endorsed by, or supported by MSI or SteelSeries. Modify EC registers and power limits at your own risk.
+**MSI-LX is currently under active development** and should be treated as experimental software. Because it performs direct, privileged writes to Embedded Controller (EC) registers, fan tables, CPU core/power limits, GPU power states, and SteelSeries HID interfaces, bugs, hardware revisions, or unexpected firmware differences may cause unstable behavior, system crashes, bricked ICs/controllers, or hardware malfunctions.
+
+By building, installing, or running **MSI-LX** (`msi-lx` or `msi-lx-helper`), you acknowledge and agree that:
+- The software is provided **"AS IS"**, without warranty of any kind, express or implied, as set out in Sections 15 and 16 of the [GNU General Public License v3.0](LICENSE).
+- The authors, maintainers, and contributors are **not responsible or liable** for any software misbehavior, bricked IC or firmware, overheating, hardware damage, data loss, or computer malfunction resulting from the use or misuse of this project.
+- You assume all risks associated with modifying EC registers, power limits, fan speeds, and device states on your system.
+
+MSI, Micro-Star International, Stealth, Cooler Boost, and SteelSeries are trademarks of their respective owners. **MSI-LX** is an independent, community-maintained open-source project and is not affiliated with, endorsed by, or supported by MSI or SteelSeries.

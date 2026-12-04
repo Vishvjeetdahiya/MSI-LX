@@ -36,4 +36,6 @@ When opening an issue, please include:
 
 ## Hardware Testing Expectations
 
+**MSI-LX** is currently under active development. Test experimental EC, power, or HID changes cautiously—maintainers assume no responsibility if software misbehavior bricks an IC or causes a system malfunction.
+
 Changes touching EC offsets, fan curve scaling, CPU/RAPL power profiles, `nvidia-smi` calls, or SteelSeries HID packets must clearly specify in the pull request which laptop model and EC firmware version were physically tested, and note any parts verified only by compilation.
