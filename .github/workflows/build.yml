@@ -43,6 +43,9 @@ jobs:
       - name: Build project
         run: cmake --build build -j"$(nproc)"
 
+      - name: Run unit tests
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+
       - name: Verify staged DESTDIR install
         run: |
           stage_dir="${RUNNER_TEMP}/msi-lx-stage"

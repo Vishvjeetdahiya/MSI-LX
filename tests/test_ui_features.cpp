@@ -482,6 +482,31 @@ void StatusDialogTest::handlesDisconnectedDriversGracefully() {
     QVERIFY(summary.contains(QStringLiteral("—")));
 }
 
+class WindowActionsTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void closePolicyRespectsCloseToTrayToggle();
+    void resizePresetClearsMaximizedAndAppliesSize();
+};
+
+void WindowActionsTest::closePolicyRespectsCloseToTrayToggle() {
+    QVERIFY(shouldHideOnClose(true, true));
+    QVERIFY(!shouldHideOnClose(false, true));
+    QVERIFY(!shouldHideOnClose(true, false));
+}
+
+void WindowActionsTest::resizePresetClearsMaximizedAndAppliesSize() {
+    QWidget w;
+    w.setMinimumSize(580, 480);
+    w.showMaximized();
+    applyFramelessPresetSize(&w, QSize(760, 580));
+    QVERIFY(!w.isMaximized());
+    QCOMPARE(w.size(), QSize(760, 580));
+    applyFramelessPresetSize(&w, QSize(300, 200));
+    QCOMPARE(w.size(), QSize(580, 480));
+}
+
 int main(int argc, char *argv[]) {
     QStandardPaths::setTestModeEnabled(true);
     QApplication app(argc, argv);
@@ -496,6 +521,9 @@ int main(int argc, char *argv[]) {
 
     StatusDialogTest statusDialogTest;
     status |= QTest::qExec(&statusDialogTest, argc, argv);
+
+    WindowActionsTest windowActionsTest;
+    status |= QTest::qExec(&windowActionsTest, argc, argv);
 
     return status != 0 ? 1 : 0;
 }

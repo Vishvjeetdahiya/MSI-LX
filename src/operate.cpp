@@ -3,6 +3,8 @@
 #include "helper.h"
 #include "msi-ec_helper.h"
 #include "settings.h"
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDir>
 #include <QFile>
 #include <algorithm>
@@ -789,4 +791,60 @@ int Operate::detectFanModeAddress() const {
       fanModeValue == fanModeBasic || fanModeValue == fanModeAdvanced)
     return fanModeAddress_0xD4;
   return fanModeAddress_0xF4;
+}
+
+QString Operate::getEcFirmwareVersion() const {
+  if (!isMsiEcLoaded()) {
+    return {};
+  }
+  return msiEcHelper.getFWVersion();
+}
+
+QString Operate::getEcFirmwareReleaseDate() const {
+  if (!isMsiEcLoaded()) {
+    return {};
+  }
+  return msiEcHelper.getFWReleaseDate();
+}
+
+bool Operate::isHelperConnected() const {
+  const auto *busIface = QDBusConnection::systemBus().interface();
+  if (busIface &&
+      busIface->isServiceRegistered(QStringLiteral("org.msilx.Helper"))) {
+    return true;
+  }
+  return helper.isEcSysModuleLoaded();
+}
+
+bool Operate::isHwmonAvailable() const {
+  if (QDir(QStringLiteral("/sys/devices/platform/msi_wmi_platform")).exists()) {
+    return true;
+  }
+  const QDir hwmonDir(QStringLiteral("/sys/class/hwmon"));
+  const QStringList entries =
+      hwmonDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+  for (const QString &entry : entries) {
+    QFile nameFile(hwmonDir.filePath(entry + QStringLiteral("/name")));
+    if (nameFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+      if (QString::fromUtf8(nameFile.readAll()).trimmed() ==
+          QStringLiteral("msi_wmi_platform")) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+QString Operate::hardwareProfileLabel(HardwareProfile profile) {
+  switch (profile) {
+  case HardwareProfile::BatterySaver:
+    return QStringLiteral("Battery Saver");
+  case HardwareProfile::Balanced:
+    return QStringLiteral("Balanced");
+  case HardwareProfile::Performance:
+    return QStringLiteral("Performance");
+  case HardwareProfile::AIMode:
+    return QStringLiteral("AI Mode");
+  }
+  return QStringLiteral("Balanced");
 }

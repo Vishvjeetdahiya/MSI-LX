@@ -181,6 +181,21 @@ QSize clampWindowSize(const QSize &requested, const QSize &minimum) {
     return requested.expandedTo(minimum);
 }
 
+bool shouldHideOnClose(bool closeToTrayEnabled, bool trayVisible) {
+    return closeToTrayEnabled && trayVisible;
+}
+
+void applyFramelessPresetSize(QWidget *window, const QSize &targetSize) {
+    if (!window) {
+        return;
+    }
+    if (window->isMaximized() || window->isFullScreen()) {
+        window->setWindowState(window->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen));
+    }
+    const QSize minimum = window->minimumSize().expandedTo(QSize(580, 480));
+    window->resize(clampWindowSize(targetSize, minimum));
+}
+
 TitleBar::TitleBar(QWidget *parent)
     : QWidget(parent) {
     setObjectName(QStringLiteral("titleBar"));

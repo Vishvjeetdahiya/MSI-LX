@@ -5,11 +5,17 @@
 #include "powermonitor.h"
 #include "fancurvewidget.h"
 #include "keyboard/klc_controller.h"
+#include "thememanager.h"
 #include <QCloseEvent>
 #include <QDBusPendingCallWatcher>
 #include <QMainWindow>
+#include <QPoint>
+#include <QRect>
+#include <QSize>
 #include <QSystemTrayIcon>
 #include <QtWidgets>
+
+class TitleBar;
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -58,9 +64,34 @@ private:
   FanCurveWidget *fan1Curve = nullptr;
   FanCurveWidget *fan2Curve = nullptr;
 
-  void showEvent(QShowEvent *event);
-  void closeEvent(QCloseEvent *event);
+  void showEvent(QShowEvent *event) override;
+  void closeEvent(QCloseEvent *event) override;
+  void changeEvent(QEvent *event) override;
+  void paintEvent(QPaintEvent *event) override;
+  bool eventFilter(QObject *watched, QEvent *event) override;
   void quitApp() const;
+
+  void createTitleBarAndMenu();
+  void applyWindowSizePreset(const QSize &size);
+  void applyThemeSelection(AppTheme theme);
+  void setAlwaysOnTop(bool enabled);
+  void setCloseToTray(bool enabled);
+  void showStatusDialog();
+  void updateResizeCursor(Qt::Edges edges);
+
+  TitleBar *m_titleBar = nullptr;
+  QMenu *m_titleMenu = nullptr;
+  QAction *m_maximizeRestoreAction = nullptr;
+  QAction *m_alwaysOnTopAction = nullptr;
+  QAction *m_closeToTrayAction = nullptr;
+  QActionGroup *m_themeActionGroup = nullptr;
+  bool m_alwaysOnTop = false;
+  bool m_closeToTray = true;
+  bool m_resizing = false;
+  bool m_hasResizeCursor = false;
+  Qt::Edges m_resizeEdges;
+  QPoint m_resizeStartGlobalPos;
+  QRect m_resizeStartGeometry;
 
   QTimer timerSleepWatcher;
   qint64 timeLastWatcherInterval = 0;

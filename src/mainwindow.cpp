@@ -2,10 +2,19 @@
 #include "./ui_mainwindow.h"
 #include "operate.h"
 #include "settings.h"
+#include "statusdialog.h"
+#include "titlebar.h"
+#include <QActionGroup>
 #include <QTimer>
 #include <QColorDialog>
 #include <QDBusConnection>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPen>
+#include <QSettings>
 #include <QStyle>
+#include <QWindow>
+#include <bit>
 #include "keyboard/perkeystudiodialog.h"
 
 Operate operate;
@@ -34,9 +43,40 @@ MainWindow::MainWindow(QWidget *parent)
     connect(qApp, &QGuiApplication::saveStateRequest, this, &MainWindow::saveStateRequest);
 
     MainWindow::setWindowTitle("MSI-LX");
+    setMinimumSize(580, 480);
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint |
+                   Qt::WindowMinimizeButtonHint | Qt::WindowMaximizeButtonHint |
+                   Qt::WindowCloseButtonHint);
+
+    createTitleBarAndMenu();
+
     Settings s;
-    if (s.isValueExist("MainWindow/Width") && s.isValueExist("MainWindow/Height"))
-        MainWindow::resize(s.getValue("MainWindow/Width").toInt(), s.getValue("MainWindow/Height").toInt());
+    if (s.isValueExist("MainWindow/Width") && s.isValueExist("MainWindow/Height")) {
+        const QSize restoredSize = clampWindowSize(
+            QSize(s.getValue("MainWindow/Width").toInt(),
+                  s.getValue("MainWindow/Height").toInt()));
+        MainWindow::resize(restoredSize);
+    }
+
+    const bool alwaysOnTop = s.isValueExist("MainWindow/AlwaysOnTop")
+        ? s.getValue("MainWindow/AlwaysOnTop").toBool()
+        : false;
+    setAlwaysOnTop(alwaysOnTop);
+
+    m_closeToTray = s.isValueExist("MainWindow/CloseToTray")
+        ? s.getValue("MainWindow/CloseToTray").toBool()
+        : true;
+    if (m_closeToTrayAction) {
+        const QSignalBlocker blocker(m_closeToTrayAction);
+        m_closeToTrayAction->setChecked(m_closeToTray);
+    }
+
+    if (s.isValueExist("MainWindow/Maximized") &&
+        s.getValue("MainWindow/Maximized").toBool()) {
+        setWindowState(windowState() | Qt::WindowMaximized);
+    }
+
+    qApp->installEventFilter(this);
 
     createTrayIcon();
 
@@ -107,6 +147,7 @@ MainWindow::MainWindow(QWidget *parent)
 }
 
 MainWindow::~MainWindow() {
+    qApp->removeEventFilter(this);
     delete ui;
 }
 
@@ -351,7 +392,7 @@ void MainWindow::showEvent(QShowEvent *event) {
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
-    if (trayIcon && trayIcon->isVisible()) {
+    if (shouldHideOnClose(m_closeToTray, trayIcon && trayIcon->isVisible())) {
         if (!operate.isFanModeAdvancedEnabled())
             stopRealtimeUpdate();
         MainWindow::hide();
@@ -359,14 +400,294 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         return;
     }
     quitApp();
+    event->accept();
+}
+
+void MainWindow::changeEvent(QEvent *event) {
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange) {
+        const bool maximized = isMaximized();
+        if (m_titleBar) {
+            m_titleBar->setMaximizedState(maximized);
+        }
+        if (m_maximizeRestoreAction) {
+            m_maximizeRestoreAction->setText(maximized ? tr("Restore") : tr("Maximize"));
+        }
+        update();
+    }
+}
+
+void MainWindow::paintEvent(QPaintEvent *event) {
+    QMainWindow::paintEvent(event);
+    if (!isMaximized() && !isFullScreen()) {
+        QPainter painter(this);
+        painter.setPen(QPen(palette().color(QPalette::Mid), 1));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(rect().adjusted(0, 0, -1, -1));
+    }
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    if (m_resizing) {
+        if (event->type() == QEvent::MouseMove) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+            const QPoint delta = mouseEvent->globalPosition().toPoint() - m_resizeStartGlobalPos;
+            QRect newGeom = m_resizeStartGeometry;
+            const int minW = minimumWidth();
+            const int minH = minimumHeight();
+
+            if (m_resizeEdges.testFlag(Qt::LeftEdge)) {
+                const int newLeft = qMin(m_resizeStartGeometry.left() + delta.x(),
+                                         m_resizeStartGeometry.right() - minW + 1);
+                newGeom.setLeft(newLeft);
+            } else if (m_resizeEdges.testFlag(Qt::RightEdge)) {
+                newGeom.setWidth(qMax(minW, m_resizeStartGeometry.width() + delta.x()));
+            }
+
+            if (m_resizeEdges.testFlag(Qt::TopEdge)) {
+                const int newTop = qMin(m_resizeStartGeometry.top() + delta.y(),
+                                        m_resizeStartGeometry.bottom() - minH + 1);
+                newGeom.setTop(newTop);
+            } else if (m_resizeEdges.testFlag(Qt::BottomEdge)) {
+                newGeom.setHeight(qMax(minH, m_resizeStartGeometry.height() + delta.y()));
+            }
+
+            setGeometry(newGeom);
+            return true;
+        }
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+            if (mouseEvent->button() == Qt::LeftButton) {
+                m_resizing = false;
+                m_resizeEdges = Qt::Edges{};
+                updateResizeCursor(Qt::Edges{});
+                return true;
+            }
+        }
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    auto *widget = qobject_cast<QWidget *>(watched);
+    if (!widget || widget->window() != this) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    if (isMaximized() || isFullScreen()) {
+        updateResizeCursor(Qt::Edges{});
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    if (event->type() == QEvent::MouseMove) {
+        auto *mouseEvent = static_cast<QMouseEvent *>(event);
+        const Qt::Edges edges = hitTestWindowEdges(frameGeometry(), mouseEvent->globalPosition().toPoint());
+        updateResizeCursor(edges);
+    } else if (event->type() == QEvent::MouseButtonPress) {
+        auto *mouseEvent = static_cast<QMouseEvent *>(event);
+        if (mouseEvent->button() == Qt::LeftButton) {
+            const QPoint globalPos = mouseEvent->globalPosition().toPoint();
+            const Qt::Edges edges = hitTestWindowEdges(frameGeometry(), globalPos);
+            if (edges != Qt::Edges{}) {
+                if (windowHandle() && windowHandle()->startSystemResize(edges)) {
+                    return true;
+                }
+                m_resizing = true;
+                m_resizeEdges = edges;
+                m_resizeStartGlobalPos = globalPos;
+                m_resizeStartGeometry = geometry();
+                return true;
+            }
+        }
+    } else if (event->type() == QEvent::Leave) {
+        updateResizeCursor(Qt::Edges{});
+    }
+
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::updateResizeCursor(Qt::Edges edges) {
+    if (edges == Qt::Edges{}) {
+        if (m_hasResizeCursor) {
+            unsetCursor();
+            m_hasResizeCursor = false;
+        }
+        return;
+    }
+
+    Qt::CursorShape shape = Qt::ArrowCursor;
+    if ((edges.testFlag(Qt::LeftEdge) && edges.testFlag(Qt::TopEdge)) ||
+        (edges.testFlag(Qt::RightEdge) && edges.testFlag(Qt::BottomEdge))) {
+        shape = Qt::SizeFDiagCursor;
+    } else if ((edges.testFlag(Qt::RightEdge) && edges.testFlag(Qt::TopEdge)) ||
+               (edges.testFlag(Qt::LeftEdge) && edges.testFlag(Qt::BottomEdge))) {
+        shape = Qt::SizeBDiagCursor;
+    } else if (edges.testFlag(Qt::LeftEdge) || edges.testFlag(Qt::RightEdge)) {
+        shape = Qt::SizeHorCursor;
+    } else if (edges.testFlag(Qt::TopEdge) || edges.testFlag(Qt::BottomEdge)) {
+        shape = Qt::SizeVerCursor;
+    }
+
+    setCursor(shape);
+    m_hasResizeCursor = true;
+}
+
+void MainWindow::createTitleBarAndMenu() {
+    m_titleBar = new TitleBar(this);
+    m_titleBar->setTitle(QStringLiteral("MSI-LX"));
+    setMenuWidget(m_titleBar);
+
+    connect(m_titleBar, &TitleBar::minimizeRequested, this, &MainWindow::showMinimized);
+    connect(m_titleBar, &TitleBar::maximizeRestoreRequested, this, [this]() {
+        if (isMaximized()) {
+            showNormal();
+        } else {
+            showMaximized();
+        }
+    });
+    connect(m_titleBar, &TitleBar::closeRequested, this, &MainWindow::close);
+
+    m_titleMenu = new QMenu(this);
+
+    QMenu *windowSizeMenu = m_titleMenu->addMenu(tr("Window Size"));
+    windowSizeMenu->addAction(tr("Compact (580 × 480)"), this, [this]() {
+        applyWindowSizePreset(QSize(580, 480));
+    });
+    windowSizeMenu->addAction(tr("Medium (760 × 580)"), this, [this]() {
+        applyWindowSizePreset(QSize(760, 580));
+    });
+    windowSizeMenu->addAction(tr("Large (960 × 700)"), this, [this]() {
+        applyWindowSizePreset(QSize(960, 700));
+    });
+    windowSizeMenu->addSeparator();
+    m_maximizeRestoreAction = windowSizeMenu->addAction(
+        isMaximized() ? tr("Restore") : tr("Maximize"), this, [this]() {
+            if (isMaximized()) {
+                showNormal();
+            } else {
+                showMaximized();
+            }
+        });
+    windowSizeMenu->addAction(tr("Reset to Default (580 × 480)"), this, [this]() {
+        applyWindowSizePreset(QSize(580, 480));
+    });
+
+    QMenu *appearanceMenu = m_titleMenu->addMenu(tr("Appearance"));
+    m_themeActionGroup = new QActionGroup(this);
+    m_themeActionGroup->setExclusive(true);
+
+    auto addThemeAction = [&](const QString &label, AppTheme theme) {
+        QAction *act = appearanceMenu->addAction(label);
+        act->setCheckable(true);
+        act->setChecked(ThemeManager::currentTheme() == theme);
+        m_themeActionGroup->addAction(act);
+        connect(act, &QAction::triggered, this, [this, theme]() {
+            applyThemeSelection(theme);
+        });
+    };
+    addThemeAction(tr("System Default"), AppTheme::System);
+    addThemeAction(tr("Dark"), AppTheme::Dark);
+    addThemeAction(tr("Light"), AppTheme::Light);
+
+    m_titleMenu->addSeparator();
+
+    m_alwaysOnTopAction = m_titleMenu->addAction(tr("Always on Top"));
+    m_alwaysOnTopAction->setCheckable(true);
+    connect(m_alwaysOnTopAction, &QAction::toggled, this, &MainWindow::setAlwaysOnTop);
+
+    m_closeToTrayAction = m_titleMenu->addAction(tr("Close Button Minimizes to Tray"));
+    m_closeToTrayAction->setCheckable(true);
+    m_closeToTrayAction->setChecked(m_closeToTray);
+    connect(m_closeToTrayAction, &QAction::toggled, this, &MainWindow::setCloseToTray);
+
+    m_titleMenu->addSeparator();
+
+    m_titleMenu->addAction(tr("Hardware Status && About..."), this, &MainWindow::showStatusDialog);
+    m_titleMenu->addAction(tr("Quit MSI-LX"), this, &MainWindow::quitApp);
+
+    m_titleBar->setMenu(m_titleMenu);
+}
+
+void MainWindow::applyWindowSizePreset(const QSize &size) {
+    applyFramelessPresetSize(this, size);
+    update();
+}
+
+void MainWindow::applyThemeSelection(AppTheme theme) {
+    Settings::setValue("Appearance/Theme", ThemeManager::toString(theme));
+    ThemeManager::applyTheme(theme);
+    update();
+}
+
+void MainWindow::setAlwaysOnTop(bool enabled) {
+    m_alwaysOnTop = enabled;
+    Settings::setValue("MainWindow/AlwaysOnTop", enabled);
+    if (m_alwaysOnTopAction) {
+        const QSignalBlocker blocker(m_alwaysOnTopAction);
+        m_alwaysOnTopAction->setChecked(enabled);
+    }
+
+    const bool currentlyOnTop = windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+    if (currentlyOnTop != enabled) {
+        const bool wasVisible = isVisible();
+        const bool wasMaximized = isMaximized();
+        const QRect normalGeom = wasMaximized && normalGeometry().isValid() ? normalGeometry() : geometry();
+        setWindowFlag(Qt::WindowStaysOnTopHint, enabled);
+        if (wasVisible) {
+            show();
+            if (wasMaximized) {
+                showMaximized();
+            } else {
+                setGeometry(normalGeom);
+            }
+        }
+    }
+}
+
+void MainWindow::setCloseToTray(bool enabled) {
+    m_closeToTray = enabled;
+    Settings::setValue("MainWindow/CloseToTray", enabled);
+    if (m_closeToTrayAction) {
+        const QSignalBlocker blocker(m_closeToTrayAction);
+        m_closeToTrayAction->setChecked(enabled);
+    }
+}
+
+void MainWindow::showStatusDialog() {
+    auto provider = [this]() -> HardwareStatusSnapshot {
+        HardwareStatusSnapshot snap;
+        snap.appVersion = QStringLiteral(MSI_LX_VERSION);
+        snap.msiEcLoaded = operate.isMsiEcLoaded();
+        snap.ecFirmwareVersion = operate.getEcFirmwareVersion();
+        snap.ecFirmwareReleaseDate = operate.getEcFirmwareReleaseDate();
+        snap.ecSysLoaded = operate.isEcSysModuleLoaded();
+        snap.helperConnected = operate.isHelperConnected();
+        snap.hidKeyboardConnected = klcController.isConnected();
+        snap.hwmonAvailable = operate.isHwmonAvailable();
+        snap.activeProfileName = Operate::hardwareProfileLabel(operate.getHardwareProfile());
+        snap.cpuTempC = operate.getCpuTemp();
+        snap.gpuTempC = operate.getGpuTemp();
+        snap.fan1Rpm = operate.getFan1Rpm();
+        snap.fan2Rpm = operate.getFan2Rpm();
+        snap.totalThreads = static_cast<int>(cpuCheckBoxes.size());
+        const quint32 onlineMask = operate.getOnlineCpuMask();
+        snap.onlineThreads = onlineMask == 0 ? -1 : static_cast<int>(std::popcount(onlineMask));
+        snap.configPath = QSettings(Settings::storageName()).fileName();
+        return snap;
+    };
+
+    StatusDialog dlg(provider, this);
+    dlg.exec();
 }
 
 void MainWindow::quitApp() const {
     stopRealtimeUpdate();
     operate.restoreHardwareFanCurves();
     operate.closeHelperApp();
-    Settings::setValue("MainWindow/Width", MainWindow::width());
-    Settings::setValue("MainWindow/Height", MainWindow::height());
+    const QSize normalSize = !isMaximized()
+        ? size()
+        : (normalGeometry().isValid() ? normalGeometry().size() : size());
+    Settings::setValue("MainWindow/Width", normalSize.width());
+    Settings::setValue("MainWindow/Height", normalSize.height());
+    Settings::setValue("MainWindow/Maximized", isMaximized());
     (void)QCoreApplication::quit();
 }
 

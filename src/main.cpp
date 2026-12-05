@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "settings.h"
+#include "thememanager.h"
 #include <QApplication>
 #include <QDBusConnectionInterface>
 
@@ -19,6 +20,13 @@ int main(int argc, char *argv[]) {
     QApplication a(argc, argv);
     QCoreApplication::setApplicationName("MSI-LX");
     Settings::migrateLegacySettings();
+    ThemeManager::captureSystemDefaults();
+
+    Settings settings;
+    const AppTheme startupTheme = settings.isValueExist("Appearance/Theme")
+        ? ThemeManager::fromString(settings.getValue("Appearance/Theme").toString())
+        : AppTheme::System;
+    ThemeManager::applyTheme(startupTheme);
 
     MainWindow w;
     w.show();

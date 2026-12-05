@@ -95,6 +95,12 @@ public:
   [[nodiscard]] HardwareProfile getHardwareProfile() const;
   void setHardwareProfile(HardwareProfile profile);
 
+  [[nodiscard]] QString getEcFirmwareVersion() const;
+  [[nodiscard]] QString getEcFirmwareReleaseDate() const;
+  [[nodiscard]] bool isHelperConnected() const;
+  [[nodiscard]] bool isHwmonAvailable() const;
+  static QString hardwareProfileLabel(HardwareProfile profile);
+
   void loadSettings();
   void handleWakeEvent();
 
