@@ -20,6 +20,7 @@
 #include <algorithm>
 
 #include "keyboard/perkeystudiodialog.h"
+#include "statusdialog.h"
 #include "thememanager.h"
 #include "titlebar.h"
 
@@ -410,6 +411,77 @@ void TitleBarTest::draggingBlankSpaceMovesWindowAfterThreshold() {
     QApplication::sendEvent(bar, &releaseEvent);
 }
 
+class StatusDialogTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void cleanup();
+    void displaysDevelopmentDisclaimerAndSnapshot();
+    void refreshUpdatesLabelsFromProvider();
+    void handlesDisconnectedDriversGracefully();
+};
+
+void StatusDialogTest::cleanup() {
+    ThemeManager::applyTheme(AppTheme::System);
+}
+
+void StatusDialogTest::displaysDevelopmentDisclaimerAndSnapshot() {
+    StatusDialog dlg([]() {
+        HardwareStatusSnapshot snap;
+        snap.appVersion = QStringLiteral("0.5.2");
+        snap.msiEcLoaded = true;
+        snap.ecFirmwareVersion = QStringLiteral("14K2EMS1.105");
+        snap.helperConnected = true;
+        snap.cpuTempC = 54;
+        snap.fan1Rpm = 2400;
+        snap.onlineThreads = 12;
+        return snap;
+    });
+
+    const QString summary = dlg.formattedStatusSummary();
+    QVERIFY(summary.contains(QStringLiteral("0.5.2")));
+    QVERIFY(summary.contains(QStringLiteral("14K2EMS1.105")));
+    QVERIFY(summary.contains(QStringLiteral("54 °C")));
+    QVERIFY(summary.contains(QStringLiteral("2400 RPM")));
+    QVERIFY(summary.contains(QStringLiteral("12 / 22")));
+
+    QString allLabelText;
+    for (const QLabel *lbl : dlg.findChildren<QLabel *>()) {
+        allLabelText += lbl->text() + QLatin1Char('\n');
+    }
+    QVERIFY(allLabelText.contains(QStringLiteral("under active development"), Qt::CaseInsensitive));
+    QVERIFY(allLabelText.contains(QStringLiteral("not responsible"), Qt::CaseInsensitive));
+}
+
+void StatusDialogTest::refreshUpdatesLabelsFromProvider() {
+    HardwareStatusSnapshot snap;
+    snap.appVersion = QStringLiteral("0.5.2");
+    snap.cpuTempC = 45;
+    snap.activeProfileName = QStringLiteral("Balanced");
+
+    StatusDialog dlg([&snap]() { return snap; });
+    QVERIFY(dlg.formattedStatusSummary().contains(QStringLiteral("45 °C")));
+    QVERIFY(dlg.formattedStatusSummary().contains(QStringLiteral("Balanced")));
+
+    snap.cpuTempC = 61;
+    snap.activeProfileName = QStringLiteral("Performance");
+    dlg.refreshStatus();
+
+    const QString updatedSummary = dlg.formattedStatusSummary();
+    QVERIFY(updatedSummary.contains(QStringLiteral("61 °C")));
+    QVERIFY(updatedSummary.contains(QStringLiteral("Performance")));
+}
+
+void StatusDialogTest::handlesDisconnectedDriversGracefully() {
+    StatusDialog dlg([]() { return HardwareStatusSnapshot{}; });
+
+    const QString summary = dlg.formattedStatusSummary();
+    QVERIFY(!summary.isEmpty());
+    QVERIFY(summary.contains(QStringLiteral("Not detected"), Qt::CaseInsensitive));
+    QVERIFY(summary.contains(QStringLiteral("Unavailable"), Qt::CaseInsensitive));
+    QVERIFY(summary.contains(QStringLiteral("—")));
+}
+
 int main(int argc, char *argv[]) {
     QStandardPaths::setTestModeEnabled(true);
     QApplication app(argc, argv);
@@ -421,6 +493,9 @@ int main(int argc, char *argv[]) {
 
     TitleBarTest titleBarTest;
     status |= QTest::qExec(&titleBarTest, argc, argv);
+
+    StatusDialogTest statusDialogTest;
+    status |= QTest::qExec(&statusDialogTest, argc, argv);
 
     return status != 0 ? 1 : 0;
 }

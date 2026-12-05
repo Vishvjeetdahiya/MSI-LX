@@ -37,6 +37,7 @@ set(PROJECT_SOURCES
     src/settings.cpp src/settings.h
     src/thememanager.cpp src/thememanager.h
     src/titlebar.cpp src/titlebar.h
+    src/statusdialog.cpp src/statusdialog.h
     src/keyboard/klc_keymap.h
     src/keyboard/klc_driver.cpp src/keyboard/klc_driver.h
     src/keyboard/klc_protocol.cpp src/keyboard/klc_protocol.h
@@ -71,6 +72,7 @@ add_executable(msi_lx_ui_tests
     tests/test_ui_features.cpp
     src/thememanager.cpp src/thememanager.h
     src/titlebar.cpp src/titlebar.h
+    src/statusdialog.cpp src/statusdialog.h
     src/settings.cpp src/settings.h
     src/keyboard/perkeystudiodialog.cpp src/keyboard/perkeystudiodialog.h
     src/keyboard/klc_controller.cpp src/keyboard/klc_controller.h
