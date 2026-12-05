@@ -12,7 +12,7 @@ class QLabel;
 class QMenu;
 class QToolButton;
 
-Qt::Edges hitTestWindowEdges(const QRect &windowRect, const QPoint &globalPos, int borderWidth = 6);
+Qt::Edges hitTestWindowEdges(const QRect &windowRect, const QPoint &globalPos, int borderWidth = 4);
 QSize clampWindowSize(const QSize &requested, const QSize &minimum = QSize(580, 480));
 bool shouldHideOnClose(bool closeToTrayEnabled, bool trayVisible);
 void applyFramelessPresetSize(QWidget *window, const QSize &targetSize);

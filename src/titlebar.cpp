@@ -11,12 +11,14 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QPen>
 #include <QPixmap>
 #include <QScreen>
 #include <QToolButton>
 #include <QWindow>
+#include <cmath>
 
 namespace {
 
@@ -25,7 +27,7 @@ constexpr QSize kButtonSize(32, 28);
 constexpr QSize kIconSize(16, 16);
 
 enum class TitleIconKind {
-    MenuDots,
+    SettingsGear,
     Minimize,
     Maximize,
     Restore,
@@ -62,14 +64,30 @@ QIcon makeTitleIcon(TitleIconKind kind, const QColor &color) {
     const qreal cy = kIconSize.height() / 2.0;
 
     switch (kind) {
-    case TitleIconKind::MenuDots: {
+    case TitleIconKind::SettingsGear: {
+        constexpr int kTeeth = 8;
+        constexpr qreal kOuterR = 6.2;
+        constexpr qreal kInnerR = 4.5;
+        constexpr qreal kHoleR = 2.0;
+        QPainterPath gear;
+        for (int i = 0; i < kTeeth * 4; ++i) {
+            const int step = i % 4;
+            const qreal angle = (i * 2.0 * M_PI) / (kTeeth * 4) - M_PI / 2.0;
+            const qreal r = (step == 1 || step == 2) ? kOuterR : kInnerR;
+            const QPointF pt(cx + r * std::cos(angle), cy + r * std::sin(angle));
+            if (i == 0) {
+                gear.moveTo(pt);
+            } else {
+                gear.lineTo(pt);
+            }
+        }
+        gear.closeSubpath();
+        QPainterPath hole;
+        hole.addEllipse(QPointF(cx, cy), kHoleR, kHoleR);
+        gear = gear.subtracted(hole);
         painter.setPen(Qt::NoPen);
         painter.setBrush(color);
-        constexpr qreal r = 1.65;
-        constexpr qreal offset = 4.8;
-        painter.drawEllipse(QPointF(cx, cy - offset), r, r);
-        painter.drawEllipse(QPointF(cx, cy), r, r);
-        painter.drawEllipse(QPointF(cx, cy + offset), r, r);
+        painter.drawPath(gear);
         break;
     }
     case TitleIconKind::Minimize: {
@@ -216,7 +234,7 @@ TitleBar::TitleBar(QWidget *parent)
     m_devBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_devBadge->setAlignment(Qt::AlignCenter);
 
-    m_menuButton = createTitleButton(this, QStringLiteral("titleBarMenuButton"), QStringLiteral("Menu"));
+    m_menuButton = createTitleButton(this, QStringLiteral("titleBarMenuButton"), QStringLiteral("Settings & Window Options"));
     m_minimizeButton = createTitleButton(this, QStringLiteral("titleBarMinimizeButton"), QStringLiteral("Minimize"));
     m_maximizeButton = createTitleButton(this, QStringLiteral("titleBarMaximizeButton"), QStringLiteral("Maximize"));
     m_closeButton = createTitleButton(this, QStringLiteral("titleBarCloseButton"), QStringLiteral("Close"));
@@ -303,11 +321,12 @@ void TitleBar::changeEvent(QEvent *event) {
 }
 
 void TitleBar::paintEvent(QPaintEvent *event) {
-    QWidget::paintEvent(event);
+    Q_UNUSED(event);
     QPainter painter(this);
-    QColor divider = palette().color(QPalette::WindowText);
-    divider.setAlpha(24);
-    painter.setPen(divider);
+    const QPalette pal = palette();
+    const QColor bg = blendColor(pal.color(QPalette::Window), pal.color(QPalette::AlternateBase), 0.65);
+    painter.fillRect(rect(), bg);
+    painter.setPen(QPen(pal.color(QPalette::Mid), 1));
     painter.drawLine(0, height() - 1, width() - 1, height() - 1);
 }
 
@@ -414,7 +433,7 @@ void TitleBar::updateThemeStyles() {
 
 void TitleBar::updateButtonIcons() {
     const QColor iconColor = palette().color(QPalette::WindowText);
-    m_menuButton->setIcon(makeTitleIcon(TitleIconKind::MenuDots, iconColor));
+    m_menuButton->setIcon(makeTitleIcon(TitleIconKind::SettingsGear, iconColor));
     m_minimizeButton->setIcon(makeTitleIcon(TitleIconKind::Minimize, iconColor));
     updateMaximizeButtonState();
     updateCloseButtonIcon();

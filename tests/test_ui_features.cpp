@@ -1,8 +1,10 @@
 #include <QAction>
 #include <QApplication>
+#include <QGridLayout>
 #include <QImage>
 #include <QLabel>
 #include <QLayout>
+#include <QMainWindow>
 #include <QMenu>
 #include <QPalette>
 #include <QPixmap>
@@ -12,6 +14,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QStyle>
+#include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
 #include <QtMath>
@@ -178,7 +181,8 @@ class TitleBarTest : public QObject {
 private slots:
     void cleanup();
     void buttonsOrderedRightWithMenuNextToMinimize();
-    void menuButtonIconHasThreeAlignedVerticalDots();
+    void menuButtonIconHasVisibleSettingsGear();
+    void titleBarVisibleInsideCentralGridLayout();
     void maximizeToggleUpdatesButtonState();
     void hitTestEdgesDetectsBordersAndCorners();
     void clampedWindowSizeRespectsMinimum();
@@ -229,7 +233,7 @@ void TitleBarTest::buttonsOrderedRightWithMenuNextToMinimize() {
     QCOMPARE(closeBtn->size(), QSize(32, 28));
 }
 
-void TitleBarTest::menuButtonIconHasThreeAlignedVerticalDots() {
+void TitleBarTest::menuButtonIconHasVisibleSettingsGear() {
     TitleBar bar;
     bar.resize(640, 36);
     bar.ensurePolished();
@@ -246,30 +250,46 @@ void TitleBarTest::menuButtonIconHasThreeAlignedVerticalDots() {
     QVERIFY(img.width() >= 12 && img.height() >= 12);
 
     const int cx = img.width() / 2;
-    const int leftX = qMax(0, img.width() / 8);
-    const int rightX = qMin(img.width() - 1, img.width() - 1 - img.width() / 8);
-    const int topY = qRound(img.height() * (8.0 - 4.8) / 16.0);
-    const int midY = img.height() / 2;
-    const int botY = qRound(img.height() * (8.0 + 4.8) / 16.0);
+    const int cy = img.height() / 2;
+    QCOMPARE(img.pixelColor(cx, cy).alpha(), 0);
+    QCOMPARE(img.pixelColor(0, 0).alpha(), 0);
+    QCOMPARE(img.pixelColor(img.width() - 1, img.height() - 1).alpha(), 0);
 
-    QVERIFY2(img.pixelColor(cx, topY).alpha() > 128,
-             qPrintable(QString("top dot alpha=%1").arg(img.pixelColor(cx, topY).alpha())));
-    QVERIFY2(img.pixelColor(cx, midY).alpha() > 128,
-             qPrintable(QString("mid dot alpha=%1").arg(img.pixelColor(cx, midY).alpha())));
-    QVERIFY2(img.pixelColor(cx, botY).alpha() > 128,
-             qPrintable(QString("bot dot alpha=%1").arg(img.pixelColor(cx, botY).alpha())));
+    int opaqueCount = 0;
+    for (int y = 0; y < img.height(); ++y) {
+        for (int x = 0; x < img.width(); ++x) {
+            if (img.pixelColor(x, y).alpha() > 128) {
+                ++opaqueCount;
+            }
+        }
+    }
+    QVERIFY2(opaqueCount > 20, qPrintable(QString("expected gear pixels > 20, got %1").arg(opaqueCount)));
+}
 
-    QCOMPARE(img.pixelColor(leftX, topY).alpha(), 0);
-    QCOMPARE(img.pixelColor(rightX, topY).alpha(), 0);
-    QCOMPARE(img.pixelColor(leftX, midY).alpha(), 0);
-    QCOMPARE(img.pixelColor(rightX, midY).alpha(), 0);
-    QCOMPARE(img.pixelColor(leftX, botY).alpha(), 0);
-    QCOMPARE(img.pixelColor(rightX, botY).alpha(), 0);
+void TitleBarTest::titleBarVisibleInsideCentralGridLayout() {
+    QMainWindow win;
+    win.setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
+    auto *central = new QWidget(&win);
+    auto *grid = new QGridLayout(central);
+    auto *tabs = new QTabWidget(central);
+    tabs->addTab(new QWidget(), QStringLiteral("Overview"));
+    auto *bar = new TitleBar(central);
 
-    const int gapTopMidY = qFloor(img.height() * 5.5 / 16.0);
-    const int gapMidBotY = qFloor(img.height() * 10.4 / 16.0);
-    QCOMPARE(img.pixelColor(cx, gapTopMidY).alpha(), 0);
-    QCOMPARE(img.pixelColor(cx, gapMidBotY).alpha(), 0);
+    grid->setContentsMargins(1, 1, 1, 1);
+    grid->setSpacing(0);
+    grid->addWidget(bar, 0, 0);
+    grid->addWidget(tabs, 1, 0);
+    grid->setRowStretch(0, 0);
+    grid->setRowStretch(1, 1);
+    win.setCentralWidget(central);
+    win.resize(580, 480);
+    win.show();
+    QApplication::processEvents();
+
+    QVERIFY(bar->isVisible());
+    QCOMPARE(bar->height(), 36);
+    QVERIFY(bar->width() >= 576);
+    QVERIFY(bar->y() < tabs->y());
 }
 
 void TitleBarTest::maximizeToggleUpdatesButtonState() {
@@ -342,15 +362,18 @@ void TitleBarTest::themeSwitchUpdatesTitleBarIcons() {
 
     const QSize iconSz = bar.menuButton()->iconSize();
     const QImage darkImg = bar.menuButton()->icon().pixmap(iconSz).toImage();
-    const QColor darkCenter = darkImg.pixelColor(darkImg.width() / 2, darkImg.height() / 2);
-    QVERIFY2(darkCenter.lightness() > 180, qPrintable(QString("darkCenter=%1").arg(darkCenter.lightness())));
+    const int sampleY = qRound(darkImg.height() * 4.5 / 16.0);
+    const QColor darkRing = darkImg.pixelColor(darkImg.width() / 2, sampleY);
+    QVERIFY2(darkRing.alpha() > 128 && darkRing.lightness() > 180,
+             qPrintable(QString("darkRing alpha=%1 luma=%2").arg(darkRing.alpha()).arg(darkRing.lightness())));
 
     ThemeManager::applyTheme(AppTheme::Light);
     QApplication::processEvents();
 
     const QImage lightImg = bar.menuButton()->icon().pixmap(iconSz).toImage();
-    const QColor lightCenter = lightImg.pixelColor(lightImg.width() / 2, lightImg.height() / 2);
-    QVERIFY2(lightCenter.lightness() < 80, qPrintable(QString("lightCenter=%1").arg(lightCenter.lightness())));
+    const QColor lightRing = lightImg.pixelColor(lightImg.width() / 2, sampleY);
+    QVERIFY2(lightRing.alpha() > 128 && lightRing.lightness() < 80,
+             qPrintable(QString("lightRing alpha=%1 luma=%2").arg(lightRing.alpha()).arg(lightRing.lightness())));
 }
 
 void TitleBarTest::menuButtonOpensAttachedMenu() {

@@ -493,6 +493,9 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
     } else if (event->type() == QEvent::MouseButtonPress) {
         auto *mouseEvent = static_cast<QMouseEvent *>(event);
         if (mouseEvent->button() == Qt::LeftButton) {
+            if (qobject_cast<QAbstractButton *>(widget) && m_titleBar && m_titleBar->isAncestorOf(widget)) {
+                return QMainWindow::eventFilter(watched, event);
+            }
             const QPoint globalPos = mouseEvent->globalPosition().toPoint();
             const Qt::Edges edges = hitTestWindowEdges(frameGeometry(), globalPos);
             if (edges != Qt::Edges{}) {
@@ -540,9 +543,21 @@ void MainWindow::updateResizeCursor(Qt::Edges edges) {
 }
 
 void MainWindow::createTitleBarAndMenu() {
-    m_titleBar = new TitleBar(this);
+    m_titleBar = new TitleBar(ui->centralwidget);
     m_titleBar->setTitle(QStringLiteral("MSI-LX"));
-    setMenuWidget(m_titleBar);
+
+    if (ui->gridLayout_3) {
+        ui->gridLayout_3->removeWidget(ui->tabWidget);
+        ui->gridLayout_3->setContentsMargins(1, 1, 1, 1);
+        ui->gridLayout_3->setSpacing(0);
+        ui->gridLayout_3->addWidget(m_titleBar, 0, 0);
+        ui->gridLayout_3->addWidget(ui->tabWidget, 1, 0);
+        ui->gridLayout_3->setRowStretch(0, 0);
+        ui->gridLayout_3->setRowStretch(1, 1);
+    } else {
+        setMenuWidget(m_titleBar);
+    }
+    m_titleBar->show();
 
     connect(m_titleBar, &TitleBar::minimizeRequested, this, &MainWindow::showMinimized);
     connect(m_titleBar, &TitleBar::maximizeRestoreRequested, this, [this]() {
