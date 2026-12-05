@@ -18,6 +18,7 @@ include(GNUInstallDirs)
 find_package(Qt6 6.4 REQUIRED COMPONENTS
     Widgets
     DBus
+    Test
 )
 
 find_package(PkgConfig REQUIRED)
@@ -34,6 +35,7 @@ set(PROJECT_SOURCES
     src/helper.cpp src/helper.h
     src/msi-ec_helper.cpp src/msi-ec_helper.h
     src/settings.cpp src/settings.h
+    src/thememanager.cpp src/thememanager.h
     src/keyboard/klc_keymap.h
     src/keyboard/klc_driver.cpp src/keyboard/klc_driver.h
     src/keyboard/klc_protocol.cpp src/keyboard/klc_protocol.h
@@ -61,6 +63,31 @@ target_include_directories(msi-lx PRIVATE
 
 target_compile_definitions(msi-lx PRIVATE
     MSI_LX_VERSION="${PROJECT_VERSION}")
+
+enable_testing()
+
+add_executable(msi_lx_ui_tests
+    tests/test_ui_features.cpp
+    src/thememanager.cpp src/thememanager.h
+    src/settings.cpp src/settings.h
+    src/keyboard/perkeystudiodialog.cpp src/keyboard/perkeystudiodialog.h
+    src/keyboard/klc_controller.cpp src/keyboard/klc_controller.h
+    src/keyboard/klc_driver.cpp src/keyboard/klc_driver.h
+    src/keyboard/klc_protocol.cpp src/keyboard/klc_protocol.h
+)
+
+target_link_libraries(msi_lx_ui_tests PRIVATE
+    Qt6::Widgets
+    Qt6::Test
+    ${HIDAPI_LIBRARIES}
+)
+
+target_include_directories(msi_lx_ui_tests PRIVATE
+    ${HIDAPI_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+add_test(NAME msi_lx_ui_tests COMMAND msi_lx_ui_tests)
 
 install(TARGETS msi-lx
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

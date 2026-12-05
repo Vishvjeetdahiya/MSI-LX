@@ -324,13 +324,10 @@ PerKeyStudioDialog::PerKeyStudioDialog(QWidget *parent, KlcController *controlle
 {
     setWindowTitle(tr("Per-Key RGB Studio"));
     setMinimumSize(960, 680);
-    setStyleSheet("QDialog { color: #FFFFFF; }"
-                  "QLabel { color: #FFFFFF; }"
-                  "QGroupBox { font-weight: bold; margin-top: 10px; padding-top: 10px; }"
-                  "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #FFFFFF; }"
-                  "QPushButton { color: #FFFFFF; padding: 5px 12px; }"
-                  "QComboBox { color: #FFFFFF; padding: 4px 8px; }"
-                  "QCheckBox { color: #FFFFFF; }");
+    setStyleSheet("QGroupBox { font-weight: bold; margin-top: 10px; padding-top: 10px; }"
+                  "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }"
+                  "QPushButton { padding: 5px 12px; }"
+                  "QComboBox { padding: 4px 8px; }");
 
     setupUi();
     loadProfiles();
@@ -352,13 +349,13 @@ void PerKeyStudioDialog::setupUi() {
     auto *topBarLayout = new QHBoxLayout();
 
     auto *titleLabel = new QLabel(tr("Per-Key RGB Studio"), this);
-    titleLabel->setStyleSheet("font-size: 16px; font-weight: bold; color: #FFFFFF;");
+    titleLabel->setStyleSheet("font-size: 16px; font-weight: bold;");
     topBarLayout->addWidget(titleLabel);
 
     topBarLayout->addSpacing(20);
 
     auto *modeLabel = new QLabel(tr("Active Mode:"), this);
-    modeLabel->setStyleSheet("font-weight: bold; color: #FFFFFF;");
+    modeLabel->setStyleSheet("font-weight: bold;");
     topBarLayout->addWidget(modeLabel);
 
     m_modeCombo = new QComboBox(this);
@@ -397,7 +394,7 @@ void PerKeyStudioDialog::setupUi() {
     auto *selectionLayout = new QHBoxLayout();
 
     auto *selLabel = new QLabel(tr("Selection:"), this);
-    selLabel->setStyleSheet("font-weight: bold; color: #FFFFFF;");
+    selLabel->setStyleSheet("font-weight: bold;");
     selectionLayout->addWidget(selLabel);
 
     auto *selAllBtn = new QPushButton(tr("All"), this);
@@ -444,7 +441,7 @@ void PerKeyStudioDialog::setupUi() {
 
     selectionLayout->addSpacing(15);
     m_selectionCountLabel = new QLabel(tr("0 keys selected"), this);
-    m_selectionCountLabel->setStyleSheet("font-weight: bold; color: #FFFFFF;");
+    m_selectionCountLabel->setStyleSheet("font-weight: bold;");
     selectionLayout->addWidget(m_selectionCountLabel);
 
     selectionLayout->addStretch();
@@ -461,13 +458,13 @@ void PerKeyStudioDialog::setupUi() {
 
     bottomBarLayout->addSpacing(20);
     m_statusLabel = new QLabel(this);
-    m_statusLabel->setStyleSheet("font-weight: bold; color: #FFFFFF;");
+    m_statusLabel->setStyleSheet("font-weight: bold;");
     bottomBarLayout->addWidget(m_statusLabel);
 
     bottomBarLayout->addStretch();
 
     auto *applyFirmwareBtn = new QPushButton(tr("Apply to Keyboard (Firmware - 0% CPU)"), this);
-    applyFirmwareBtn->setStyleSheet("font-weight: bold; color: #FFFFFF; padding: 7px 18px;");
+    applyFirmwareBtn->setStyleSheet("font-weight: bold; padding: 7px 18px;");
     connect(applyFirmwareBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onApplyFirmwareClicked);
     bottomBarLayout->addWidget(applyFirmwareBtn);
 
@@ -485,12 +482,13 @@ void PerKeyStudioDialog::setupColorPalette() {
     pLayout->setSpacing(8);
 
     m_currentColorChip = new QLabel(this);
+    m_currentColorChip->setObjectName("colorChip");
     m_currentColorChip->setFixedSize(36, 26);
-    m_currentColorChip->setStyleSheet("background-color: #ED2788; border: 1px solid #FFFFFF; border-radius: 4px;");
+    m_currentColorChip->setStyleSheet("background-color: #ED2788; border: 1px solid #777; border-radius: 4px;");
     pLayout->addWidget(m_currentColorChip);
 
     m_currentColorHex = new QLabel("#ED2788", this);
-    m_currentColorHex->setStyleSheet("font-weight: bold; color: #FFFFFF; min-width: 60px;");
+    m_currentColorHex->setStyleSheet("font-weight: bold; min-width: 60px;");
     pLayout->addWidget(m_currentColorHex);
 
     auto *pickBtn = new QPushButton(tr("Custom..."), this);
@@ -535,7 +533,7 @@ void PerKeyStudioDialog::setupColorPalette() {
     pLayout->addSpacing(12);
 
     auto *paintSelectedBtn = new QPushButton(tr("Paint Selected"), this);
-    paintSelectedBtn->setStyleSheet("font-weight: bold; color: #FFFFFF;");
+    paintSelectedBtn->setStyleSheet("font-weight: bold;");
     connect(paintSelectedBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onPaintSelectedClicked);
     pLayout->addWidget(paintSelectedBtn);
 
@@ -555,9 +553,9 @@ void PerKeyStudioDialog::setCurrentColor(const QColor &color) {
     if (!color.isValid()) return;
     m_currentColor = color;
     QString hex = color.name(QColor::HexRgb).toUpper();
-    m_currentColorChip->setStyleSheet(QString("background-color: %1; border: 1px solid #FFFFFF; border-radius: 4px;").arg(hex));
+    m_currentColorChip->setStyleSheet(QString("background-color: %1; border: 1px solid #777; border-radius: 4px;").arg(hex));
     m_currentColorHex->setText(hex);
-    m_currentColorHex->setStyleSheet("font-weight: bold; color: #FFFFFF; min-width: 60px;");
+    m_currentColorHex->setStyleSheet("font-weight: bold; min-width: 60px;");
 }
 
 void PerKeyStudioDialog::onPickCustomColorClicked() {
