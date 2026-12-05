@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QColorDialog>
 #include <QDBusConnection>
+#include <QHoverEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
@@ -44,6 +45,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     MainWindow::setWindowTitle("MSI-LX");
     setMinimumSize(580, 480);
+    setAttribute(Qt::WA_Hover, true);
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint |
                    Qt::WindowMinimizeButtonHint | Qt::WindowMaximizeButtonHint |
                    Qt::WindowCloseButtonHint);
@@ -477,7 +479,14 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
         return QMainWindow::eventFilter(watched, event);
     }
 
-    if (event->type() == QEvent::MouseMove) {
+    if (watched == this && event->type() == QEvent::HoverMove) {
+        auto *hoverEvent = static_cast<QHoverEvent *>(event);
+        const QPoint globalPos = mapToGlobal(hoverEvent->position().toPoint());
+        const Qt::Edges edges = hitTestWindowEdges(frameGeometry(), globalPos);
+        updateResizeCursor(edges);
+    } else if (watched == this && event->type() == QEvent::HoverLeave) {
+        updateResizeCursor(Qt::Edges{});
+    } else if (event->type() == QEvent::MouseMove) {
         auto *mouseEvent = static_cast<QMouseEvent *>(event);
         const Qt::Edges edges = hitTestWindowEdges(frameGeometry(), mouseEvent->globalPosition().toPoint());
         updateResizeCursor(edges);
