@@ -2,20 +2,26 @@
 #include <QApplication>
 #include <QImage>
 #include <QLabel>
+#include <QLayout>
 #include <QMenu>
 #include <QPalette>
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QStyle>
+#include <QTimer>
+#include <QToolButton>
+#include <QtMath>
 #include <QtTest>
 
 #include <algorithm>
 
 #include "keyboard/perkeystudiodialog.h"
 #include "thememanager.h"
+#include "titlebar.h"
 
 namespace {
 
@@ -165,6 +171,245 @@ void ThemeManagerTest::perKeyStudioAvoidsHardcodedWhiteTextInLightTheme() {
     }
 }
 
+class TitleBarTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void cleanup();
+    void buttonsOrderedRightWithMenuNextToMinimize();
+    void menuButtonIconHasThreeAlignedVerticalDots();
+    void maximizeToggleUpdatesButtonState();
+    void hitTestEdgesDetectsBordersAndCorners();
+    void clampedWindowSizeRespectsMinimum();
+    void buttonsAndDoubleClickEmitSignals();
+    void themeSwitchUpdatesTitleBarIcons();
+    void menuButtonOpensAttachedMenu();
+    void draggingBlankSpaceMovesWindowAfterThreshold();
+};
+
+void TitleBarTest::cleanup() {
+    ThemeManager::applyTheme(AppTheme::System);
+}
+
+void TitleBarTest::buttonsOrderedRightWithMenuNextToMinimize() {
+    TitleBar bar;
+    bar.resize(640, 36);
+    bar.show();
+    bar.ensurePolished();
+    if (bar.layout()) {
+        bar.layout()->activate();
+    }
+    QApplication::processEvents();
+
+    QCOMPARE(bar.height(), 36);
+
+    QToolButton *menuBtn = bar.menuButton();
+    QToolButton *minBtn = bar.minimizeButton();
+    QToolButton *maxBtn = bar.maximizeButton();
+    QToolButton *closeBtn = bar.closeButton();
+    QVERIFY(menuBtn != nullptr);
+    QVERIFY(minBtn != nullptr);
+    QVERIFY(maxBtn != nullptr);
+    QVERIFY(closeBtn != nullptr);
+
+    QVERIFY(menuBtn->x() < minBtn->x());
+    QVERIFY(minBtn->x() < maxBtn->x());
+    QVERIFY(maxBtn->x() < closeBtn->x());
+
+    QVERIFY(menuBtn->x() >= bar.width() / 2);
+
+    QCOMPARE(menuBtn->y(), minBtn->y());
+    QCOMPARE(minBtn->y(), maxBtn->y());
+    QCOMPARE(maxBtn->y(), closeBtn->y());
+    QCOMPARE(menuBtn->height(), minBtn->height());
+    QCOMPARE(minBtn->height(), maxBtn->height());
+    QCOMPARE(maxBtn->height(), closeBtn->height());
+    QCOMPARE(menuBtn->size(), QSize(32, 28));
+    QCOMPARE(closeBtn->size(), QSize(32, 28));
+}
+
+void TitleBarTest::menuButtonIconHasThreeAlignedVerticalDots() {
+    TitleBar bar;
+    bar.resize(640, 36);
+    bar.ensurePolished();
+
+    QToolButton *menuBtn = bar.menuButton();
+    QVERIFY(menuBtn != nullptr);
+    const QIcon icon = menuBtn->icon();
+    QVERIFY(!icon.isNull());
+
+    const QSize iconSz = menuBtn->iconSize();
+    QVERIFY(iconSz.width() >= 12 && iconSz.height() >= 12);
+    const QImage img = icon.pixmap(iconSz).toImage();
+    QVERIFY(!img.isNull());
+    QVERIFY(img.width() >= 12 && img.height() >= 12);
+
+    const int cx = img.width() / 2;
+    const int leftX = qMax(0, img.width() / 8);
+    const int rightX = qMin(img.width() - 1, img.width() - 1 - img.width() / 8);
+    const int topY = qRound(img.height() * (8.0 - 4.8) / 16.0);
+    const int midY = img.height() / 2;
+    const int botY = qRound(img.height() * (8.0 + 4.8) / 16.0);
+
+    QVERIFY2(img.pixelColor(cx, topY).alpha() > 128,
+             qPrintable(QString("top dot alpha=%1").arg(img.pixelColor(cx, topY).alpha())));
+    QVERIFY2(img.pixelColor(cx, midY).alpha() > 128,
+             qPrintable(QString("mid dot alpha=%1").arg(img.pixelColor(cx, midY).alpha())));
+    QVERIFY2(img.pixelColor(cx, botY).alpha() > 128,
+             qPrintable(QString("bot dot alpha=%1").arg(img.pixelColor(cx, botY).alpha())));
+
+    QCOMPARE(img.pixelColor(leftX, topY).alpha(), 0);
+    QCOMPARE(img.pixelColor(rightX, topY).alpha(), 0);
+    QCOMPARE(img.pixelColor(leftX, midY).alpha(), 0);
+    QCOMPARE(img.pixelColor(rightX, midY).alpha(), 0);
+    QCOMPARE(img.pixelColor(leftX, botY).alpha(), 0);
+    QCOMPARE(img.pixelColor(rightX, botY).alpha(), 0);
+
+    const int gapTopMidY = qFloor(img.height() * 5.5 / 16.0);
+    const int gapMidBotY = qFloor(img.height() * 10.4 / 16.0);
+    QCOMPARE(img.pixelColor(cx, gapTopMidY).alpha(), 0);
+    QCOMPARE(img.pixelColor(cx, gapMidBotY).alpha(), 0);
+}
+
+void TitleBarTest::maximizeToggleUpdatesButtonState() {
+    TitleBar bar;
+    QVERIFY(!bar.isMaximizedState());
+    QCOMPARE(bar.maximizeButton()->toolTip(), QString("Maximize"));
+    const QImage normalImg = bar.maximizeButton()->icon().pixmap(bar.maximizeButton()->iconSize()).toImage();
+
+    bar.setMaximizedState(true);
+    QVERIFY(bar.isMaximizedState());
+    QCOMPARE(bar.maximizeButton()->toolTip(), QString("Restore"));
+    const QImage maximizedImg = bar.maximizeButton()->icon().pixmap(bar.maximizeButton()->iconSize()).toImage();
+    QVERIFY(normalImg != maximizedImg);
+
+    bar.setMaximizedState(false);
+    QVERIFY(!bar.isMaximizedState());
+    QCOMPARE(bar.maximizeButton()->toolTip(), QString("Maximize"));
+}
+
+void TitleBarTest::hitTestEdgesDetectsBordersAndCorners() {
+    const QRect rect(100, 100, 600, 500);
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(101, 101)), Qt::TopEdge | Qt::LeftEdge);
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(698, 350)), Qt::RightEdge);
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(400, 598)), Qt::BottomEdge);
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(400, 350)), Qt::Edges{});
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(699, 599)), Qt::BottomEdge | Qt::RightEdge);
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(100, 350)), Qt::LeftEdge);
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(400, 100)), Qt::TopEdge);
+    QCOMPARE(hitTestWindowEdges(rect, QPoint(50, 50)), Qt::Edges{});
+}
+
+void TitleBarTest::clampedWindowSizeRespectsMinimum() {
+    QCOMPARE(clampWindowSize(QSize(400, 300)), QSize(580, 480));
+    QCOMPARE(clampWindowSize(QSize(960, 700)), QSize(960, 700));
+    QCOMPARE(clampWindowSize(QSize(400, 700)), QSize(580, 700));
+    QCOMPARE(clampWindowSize(QSize(960, 300)), QSize(960, 480));
+}
+
+void TitleBarTest::buttonsAndDoubleClickEmitSignals() {
+    TitleBar bar;
+    bar.resize(640, 36);
+    bar.show();
+    if (bar.layout()) {
+        bar.layout()->activate();
+    }
+    QApplication::processEvents();
+
+    QSignalSpy minSpy(&bar, &TitleBar::minimizeRequested);
+    QSignalSpy maxSpy(&bar, &TitleBar::maximizeRestoreRequested);
+    QSignalSpy closeSpy(&bar, &TitleBar::closeRequested);
+
+    QTest::mouseClick(bar.minimizeButton(), Qt::LeftButton);
+    QCOMPARE(minSpy.count(), 1);
+
+    QTest::mouseClick(bar.maximizeButton(), Qt::LeftButton);
+    QCOMPARE(maxSpy.count(), 1);
+
+    QTest::mouseClick(bar.closeButton(), Qt::LeftButton);
+    QCOMPARE(closeSpy.count(), 1);
+
+    QTest::mouseDClick(&bar, Qt::LeftButton, Qt::NoModifier, QPoint(bar.width() / 2, bar.height() / 2));
+    QCOMPARE(maxSpy.count(), 2);
+}
+
+void TitleBarTest::themeSwitchUpdatesTitleBarIcons() {
+    ThemeManager::applyTheme(AppTheme::Dark);
+    TitleBar bar;
+    bar.ensurePolished();
+    QApplication::processEvents();
+
+    const QSize iconSz = bar.menuButton()->iconSize();
+    const QImage darkImg = bar.menuButton()->icon().pixmap(iconSz).toImage();
+    const QColor darkCenter = darkImg.pixelColor(darkImg.width() / 2, darkImg.height() / 2);
+    QVERIFY2(darkCenter.lightness() > 180, qPrintable(QString("darkCenter=%1").arg(darkCenter.lightness())));
+
+    ThemeManager::applyTheme(AppTheme::Light);
+    QApplication::processEvents();
+
+    const QImage lightImg = bar.menuButton()->icon().pixmap(iconSz).toImage();
+    const QColor lightCenter = lightImg.pixelColor(lightImg.width() / 2, lightImg.height() / 2);
+    QVERIFY2(lightCenter.lightness() < 80, qPrintable(QString("lightCenter=%1").arg(lightCenter.lightness())));
+}
+
+void TitleBarTest::menuButtonOpensAttachedMenu() {
+    TitleBar bar;
+    bar.resize(640, 36);
+    bar.show();
+    if (bar.layout()) {
+        bar.layout()->activate();
+    }
+    QApplication::processEvents();
+
+    QMenu menu;
+    menu.addAction("Action One");
+    bar.setMenu(&menu);
+
+    bool menuShown = false;
+    QObject::connect(&menu, &QMenu::aboutToShow, &menu, [&]() {
+        menuShown = true;
+        QTimer::singleShot(0, &menu, &QMenu::close);
+    });
+
+    QTest::mouseClick(bar.menuButton(), Qt::LeftButton);
+    QVERIFY(menuShown);
+}
+
+void TitleBarTest::draggingBlankSpaceMovesWindowAfterThreshold() {
+    QWidget host;
+    host.resize(640, 200);
+    host.move(100, 100);
+    auto *bar = new TitleBar(&host);
+    bar->setGeometry(0, 0, 640, 36);
+    host.show();
+    QApplication::processEvents();
+
+    const QPoint startWinPos = host.pos();
+    const QPoint pressLocal(200, 18);
+    const QPoint pressGlobal = bar->mapToGlobal(pressLocal);
+
+    QMouseEvent pressEvent(QEvent::MouseButtonPress, QPointF(pressLocal), QPointF(pressGlobal),
+                            Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &pressEvent);
+
+    const QPoint tinyDelta(1, 1);
+    QMouseEvent smallMove(QEvent::MouseMove, QPointF(pressLocal + tinyDelta),
+                          QPointF(pressGlobal + tinyDelta), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &smallMove);
+    QCOMPARE(host.pos(), startWinPos);
+
+    const int threshold = qMax(12, QApplication::startDragDistance() + 6);
+    const QPoint dragDelta(threshold, threshold / 2);
+    QMouseEvent dragMove(QEvent::MouseMove, QPointF(pressLocal + dragDelta),
+                         QPointF(pressGlobal + dragDelta), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &dragMove);
+    QCOMPARE(host.pos(), startWinPos + dragDelta);
+
+    QMouseEvent releaseEvent(QEvent::MouseButtonRelease, QPointF(pressLocal + dragDelta),
+                              QPointF(pressGlobal + dragDelta), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &releaseEvent);
+}
+
 int main(int argc, char *argv[]) {
     QStandardPaths::setTestModeEnabled(true);
     QApplication app(argc, argv);
@@ -173,6 +418,9 @@ int main(int argc, char *argv[]) {
     int status = 0;
     ThemeManagerTest themeTest;
     status |= QTest::qExec(&themeTest, argc, argv);
+
+    TitleBarTest titleBarTest;
+    status |= QTest::qExec(&titleBarTest, argc, argv);
 
     return status != 0 ? 1 : 0;
 }
