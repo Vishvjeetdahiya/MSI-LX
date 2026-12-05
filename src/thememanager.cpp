@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QPalette>
+#include <QProxyStyle>
 #include <QStyle>
 #include <QStyleFactory>
 #include <mutex>
@@ -13,6 +14,7 @@ std::once_flag s_captureFlag;
 QString s_defaultStyleName;
 QPalette s_defaultPalette;
 AppTheme s_currentTheme = AppTheme::System;
+bool s_customThemeApplied = false;
 
 struct ThemeSpec {
     const char *window;
@@ -125,6 +127,7 @@ QString buildStyleSheet(const ThemeSpec &spec) {
         "QMenu { background-color: %1; color: %2; border: 1px solid %3; padding: 4px; }"
         "QMenu::item { padding: 5px 20px; border-radius: 4px; }"
         "QMenu::item:selected { background-color: %4; color: #FFFFFF; }"
+        "QMenu::item:disabled { color: %11; background-color: transparent; }"
         "QMenu::separator { height: 1px; background: %3; margin: 4px 8px; }"
         "QGroupBox { border: 1px solid %3; border-radius: 6px; margin-top: 10px; padding-top: 10px; font-weight: bold; }"
         "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; background-color: %5; }"
@@ -170,7 +173,17 @@ void ThemeManager::captureSystemDefaults() {
         return;
     }
     std::call_once(s_captureFlag, []() {
-        if (QStyle *style = QApplication::style()) {
+        QStyle *style = QApplication::style();
+        const QStringList knownStyles = QStyleFactory::keys();
+        while (style && (style->objectName().isEmpty()
+                         || !knownStyles.contains(style->objectName(), Qt::CaseInsensitive))) {
+            auto *proxy = qobject_cast<QProxyStyle *>(style);
+            if (!proxy || !proxy->baseStyle() || proxy->baseStyle() == style) {
+                break;
+            }
+            style = proxy->baseStyle();
+        }
+        if (style) {
             s_defaultStyleName = style->objectName();
         }
         s_defaultPalette = QApplication::palette();
@@ -185,16 +198,23 @@ void ThemeManager::applyTheme(AppTheme theme) {
 
     if (theme == AppTheme::Dark) {
         applySpecTheme(kDarkSpec);
+        s_customThemeApplied = true;
     } else if (theme == AppTheme::Light) {
         applySpecTheme(kLightSpec);
+        s_customThemeApplied = true;
     } else {
-        qApp->setStyleSheet(QString());
-        if (!s_defaultStyleName.isEmpty()) {
-            if (QStyle *style = QStyleFactory::create(s_defaultStyleName)) {
-                qApp->setStyle(style);
-            }
+        if (!qApp->styleSheet().isEmpty()) {
+            qApp->setStyleSheet(QString());
         }
-        qApp->setPalette(s_defaultPalette);
+        if (s_customThemeApplied) {
+            if (!s_defaultStyleName.isEmpty()) {
+                if (QStyle *style = QStyleFactory::create(s_defaultStyleName)) {
+                    qApp->setStyle(style);
+                }
+            }
+            qApp->setPalette(s_defaultPalette);
+            s_customThemeApplied = false;
+        }
     }
 
     s_currentTheme = theme;
