@@ -662,7 +662,7 @@ void PerKeyLayoutTest::finalLayoutPresetMatchesExactPhysicalSpecification() {
     QCOMPARE(ledIds, QStringList({"esc", "f5", "power", "caps_lock"}));
     QCOMPARE(homingIds, QStringList({"w", "f", "j"}));
 
-    // Verify all 7 remaining color modes resolve cleanly for every hardware key on MSI Stealth-14-AI-Studio-A1VFG
+    // Verify all 7 remaining static color modes resolve cleanly for every hardware key on MSI Stealth-14-AI-Studio-A1VFG
     for (const QString &mode : KeyboardLayoutStore::builtInColorModeNames()) {
         const QMap<int, QColor> map = KeyboardLayoutStore::resolveColorMode(mode, finalPreset.keys);
         QCOMPARE(map.size(), 83);
@@ -670,6 +670,19 @@ void PerKeyLayoutTest::finalLayoutPresetMatchesExactPhysicalSpecification() {
             QVERIFY(c.isValid());
         }
     }
+
+    // Built-in static modes must always use the recoded 83-key layout mapping
+    const QMap<int, QColor> fire = KeyboardLayoutStore::resolveColorMode(QStringLiteral("Fire & Magma"), finalPreset.keys);
+    QCOMPARE(fire.value(41), QColor("#FDE047"));  // Esc (Row 0)
+    QCOMPARE(fire.value(224), QColor("#7F1D1D")); // Ctrl (Row 5)
+    QCOMPARE(fire.value(75), QColor("#DC2626"));  // PgUp (Row 5 arrow top)
+    QCOMPARE(fire.value(79), QColor("#EF4444"));  // Right arrow (Row 5 arrow bottom)
+
+    const QMap<int, QColor> cosmic = KeyboardLayoutStore::resolveColorMode(QStringLiteral("Interstellar Cosmic Wave"), finalPreset.keys);
+    QCOMPARE(cosmic.value(44), QColor("#06B6D4"));  // Spacebar focal cyan
+    QCOMPARE(cosmic.value(228), QColor("#06B6D4")); // Copilot focal cyan
+    QCOMPARE(cosmic.value(75), QColor("#EC4899"));  // PgUp arrow cluster pink
+    QCOMPARE(cosmic.value(78), QColor("#EC4899"));  // PgDn arrow cluster pink
 
     // Verify JSON round-trip preserves preset metadata
     QString err;

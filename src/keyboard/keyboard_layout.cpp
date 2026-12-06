@@ -675,14 +675,16 @@ void KeyboardLayoutStore::saveColorModeProfile(const QString &modeName,
     const QString jsonStr = QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
 
     QSettings s(Settings::storageName());
-    if (registerCustom && !builtInColorModeNames().contains(trimmed)) {
-        QStringList customModes = s.value(kSettingsCustomModesKey).toStringList();
-        if (!customModes.contains(trimmed)) {
-            customModes.append(trimmed);
-            s.setValue(kSettingsCustomModesKey, customModes);
+    if (!builtInColorModeNames().contains(trimmed)) {
+        if (registerCustom) {
+            QStringList customModes = s.value(kSettingsCustomModesKey).toStringList();
+            if (!customModes.contains(trimmed)) {
+                customModes.append(trimmed);
+                s.setValue(kSettingsCustomModesKey, customModes);
+            }
         }
+        s.setValue(QString("%1%2").arg(kSettingsProfileDataPrefix, trimmed), jsonStr);
     }
-    s.setValue(QString("%1%2").arg(kSettingsProfileDataPrefix, trimmed), jsonStr);
     s.setValue(kSettingsActiveModeKey, trimmed);
     s.sync();
 }
@@ -706,24 +708,26 @@ bool KeyboardLayoutStore::deleteCustomColorMode(const QString &modeName) {
 QMap<int, QColor> KeyboardLayoutStore::resolveColorMode(const QString &modeName,
                                                         const QList<KeyDefinition> &keys) {
     QMap<int, QColor> result;
-    QSettings s(Settings::storageName());
-    const QString jsonStr = s.value(QString("%1%2").arg(kSettingsProfileDataPrefix, modeName)).toString();
-    if (!jsonStr.isEmpty()) {
-        const QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
-        if (doc.isObject()) {
-            const QJsonObject obj = doc.object();
-            for (const auto &k : keys) {
-                const QString keyStr = QString::number(k.msiCode);
-                result.insert(k.msiCode, obj.contains(keyStr) ? QColor(obj.value(keyStr).toString()) : QColor("#F527C5"));
-            }
-            for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
-                bool ok = false;
-                const int code = it.key().toInt(&ok);
-                if (ok && !result.contains(code)) {
-                    result.insert(code, QColor(it.value().toString()));
+    if (!builtInColorModeNames().contains(modeName)) {
+        QSettings s(Settings::storageName());
+        const QString jsonStr = s.value(QString("%1%2").arg(kSettingsProfileDataPrefix, modeName)).toString();
+        if (!jsonStr.isEmpty()) {
+            const QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
+            if (doc.isObject()) {
+                const QJsonObject obj = doc.object();
+                for (const auto &k : keys) {
+                    const QString keyStr = QString::number(k.msiCode);
+                    result.insert(k.msiCode, obj.contains(keyStr) ? QColor(obj.value(keyStr).toString()) : QColor("#F527C5"));
                 }
+                for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+                    bool ok = false;
+                    const int code = it.key().toInt(&ok);
+                    if (ok && !result.contains(code)) {
+                        result.insert(code, QColor(it.value().toString()));
+                    }
+                }
+                return result;
             }
-            return result;
         }
     }
 
