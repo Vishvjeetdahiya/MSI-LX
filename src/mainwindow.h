@@ -124,7 +124,9 @@ private:
   QList<QCheckBox *> cpuCheckBoxes;
 
   KlcController klcController;
+  QStringList m_baseKeyboardEffectLabels;
   void initKeyboardControls();
+  void rebuildKeyboardModeCombo(const QString &preferredTag = {});
   void updateColorChip(QLabel *label, QLabel *hexLabel, const QColor &color);
 
 private slots:

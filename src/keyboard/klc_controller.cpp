@@ -721,6 +721,22 @@ void KlcController::checkAndStopExternalService() {
 
 void KlcController::setLightingMode(KeyboardLightingMode mode) {
     m_mode = mode;
+    if (mode != KeyboardLightingMode::Static) {
+        m_hasCustomProfile = false;
+    }
+}
+
+void KlcController::setCustomProfile(const QMap<int, QColor> &keyColors) {
+    m_hasCustomProfile = !keyColors.isEmpty();
+    m_customKeyColors = keyColors;
+    if (m_hasCustomProfile) {
+        m_mode = KeyboardLightingMode::Static;
+    }
+}
+
+void KlcController::clearCustomProfile() {
+    m_hasCustomProfile = false;
+    m_customKeyColors.clear();
 }
 
 void KlcController::setPrimaryColor(const QColor &color) {
@@ -755,7 +771,9 @@ void KlcController::cycleBrightness() {
 
     setBrightness(next);
     qInfo() << "[KlcController] Brightness cycled to" << next << "%";
-    if (m_mode == KeyboardLightingMode::Static || m_mode == KeyboardLightingMode::Off) {
+    if (m_mode == KeyboardLightingMode::Static && m_hasCustomProfile) {
+        applyCustomProfile(m_customKeyColors, true);
+    } else if (m_mode == KeyboardLightingMode::Static || m_mode == KeyboardLightingMode::Off) {
         applyStaticFirmware();
         QColor effectiveColor = scaleBrightness(m_primaryColor, m_brightness);
         QMap<int, QColor> emptyMap;
@@ -772,7 +790,9 @@ void KlcController::stepBrightness(int delta) {
     }
     setBrightness(next);
     qInfo() << "[KlcController] Brightness cycled to" << next << "%";
-    if (m_mode == KeyboardLightingMode::Static || m_mode == KeyboardLightingMode::Off) {
+    if (m_mode == KeyboardLightingMode::Static && m_hasCustomProfile) {
+        applyCustomProfile(m_customKeyColors, true);
+    } else if (m_mode == KeyboardLightingMode::Static || m_mode == KeyboardLightingMode::Off) {
         applyStaticFirmware();
         QColor effectiveColor = scaleBrightness(m_primaryColor, m_brightness);
         QMap<int, QColor> emptyMap;
@@ -809,6 +829,7 @@ void KlcController::turnOff() {
         m_worker->stop();
     }
     m_mode = KeyboardLightingMode::Off;
+    m_hasCustomProfile = false;
 
     QColor black(0, 0, 0);
     for (const auto &region : KLC::ALL_REGIONS) {
@@ -837,6 +858,11 @@ void KlcController::apply() {
 
     if (m_mode == KeyboardLightingMode::Off) {
         turnOff();
+        return;
+    }
+
+    if (m_mode == KeyboardLightingMode::Static && m_hasCustomProfile) {
+        applyCustomProfile(m_customKeyColors, true);
         return;
     }
 
@@ -878,6 +904,10 @@ void KlcController::applyCustomProfile(const QMap<int, QColor> &keyColors, bool 
         m_worker->stop();
     }
     m_mode = KeyboardLightingMode::Static;
+    if (persistentFirmware) {
+        m_hasCustomProfile = true;
+        m_customKeyColors = keyColors;
+    }
 
     QMap<int, QColor> scaledColors;
     for (auto it = keyColors.constBegin(); it != keyColors.constEnd(); ++it) {

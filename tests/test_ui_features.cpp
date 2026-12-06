@@ -1,6 +1,9 @@
 #include <QAction>
 #include <QApplication>
+#include <QDir>
+#include <QFile>
 #include <QGridLayout>
+#include <QTemporaryDir>
 #include <QImage>
 #include <QLabel>
 #include <QLayout>
@@ -21,6 +24,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <cmath>
 
 #include "keyboard/perkeystudiodialog.h"
 #include "statusdialog.h"
@@ -171,6 +175,14 @@ void ThemeManagerTest::perKeyStudioAvoidsHardcodedWhiteTextInLightTheme() {
     const auto buttons = dlg.findChildren<QPushButton *>();
     QVERIFY(!buttons.isEmpty());
     for (QPushButton *btn : buttons) {
+        QVERIFY(!btn->styleSheet().contains(whiteTextRegex));
+    }
+    dlg.setEditLayoutMode(true);
+    for (QLabel *lbl : dlg.findChildren<QLabel *>()) {
+        if (lbl->objectName() == "colorChip") continue;
+        QVERIFY(!lbl->styleSheet().contains(whiteTextRegex));
+    }
+    for (QPushButton *btn : dlg.findChildren<QPushButton *>()) {
         QVERIFY(!btn->styleSheet().contains(whiteTextRegex));
     }
 }
@@ -530,6 +542,343 @@ void WindowActionsTest::resizePresetClearsMaximizedAndAppliesSize() {
     QCOMPARE(w.size(), QSize(580, 480));
 }
 
+class PerKeyLayoutTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void cleanup();
+    void builtInPresetsContainExpectedLaptopLayouts();
+    void addMoveRemoveSaveAndReloadCustomPreset();
+    void dragKeyInEditModeMovesPositionWithSnap();
+    void jsonExportImportRoundTrip();
+    void keyEditorPrioritizesMissingKeysAndFullSizeColorModesAdapt();
+    void saveColorModeUpdatesEffectModeAndDeletingClearsIt();
+    void unrestrictedKeyDimensionsWorkForTinyAndLargeKeys();
+    void widthAndHeightShareEqualSquareUnit();
+};
+
+void PerKeyLayoutTest::cleanup() {
+    ThemeManager::applyTheme(AppTheme::System);
+    for (const QString &name : KeyboardLayoutStore::customPresetNames()) {
+        KeyboardLayoutStore::deleteCustomPreset(name);
+    }
+    for (const QString &mode : KeyboardLayoutStore::customColorModeNames()) {
+        KeyboardLayoutStore::deleteCustomColorMode(mode);
+    }
+    KeyboardLayoutStore::setActivePerKeyEffectMode({});
+    KeyboardLayoutStore::setActivePresetName(KeyboardLayoutStore::defaultPresetName());
+}
+
+void PerKeyLayoutTest::builtInPresetsContainExpectedLaptopLayouts() {
+    const QList<KeyboardLayoutPreset> presets = KeyboardLayoutStore::loadAllPresets();
+    QVERIFY(presets.size() >= 3);
+
+    const KeyboardLayoutPreset full = KeyboardLayoutStore::builtInPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"));
+    bool hasNumLock = false;
+    bool hasHome = false;
+    bool hasTallPlus = false;
+    for (const auto &k : full.keys) {
+        if (k.msiCode == 83) hasNumLock = true;
+        if (k.msiCode == 74) hasHome = true;
+        if (k.msiCode == 87 && qFuzzyCompare(k.unitHeight, 2.0)) hasTallPlus = true;
+    }
+    QVERIFY(hasNumLock);
+    QVERIFY(hasHome);
+    QVERIFY(hasTallPlus);
+
+    const KeyboardLayoutPreset iso = KeyboardLayoutStore::builtInPreset(QStringLiteral("MSI ISO Compact (102nd)"));
+    bool hasIso102 = false;
+    for (const auto &k : iso.keys) {
+        if (k.msiCode == 100) hasIso102 = true;
+    }
+    QVERIFY(hasIso102);
+}
+
+void PerKeyLayoutTest::addMoveRemoveSaveAndReloadCustomPreset() {
+    PerKeyStudioDialog dlg(nullptr, nullptr);
+    KeyboardCanvasWidget *canvas = dlg.keyboardCanvas();
+    QVERIFY(canvas != nullptr);
+    const int initialCount = canvas->allKeys().size();
+    QVERIFY(initialCount >= 75);
+
+    // Add a missing key (e.g. Home key MSI 74) at a custom physical position
+    KeyDefinition homeDef;
+    homeDef.label = QStringLiteral("HOME");
+    homeDef.msiCode = 74;
+    homeDef.x = 15.5;
+    homeDef.y = 1.0;
+    homeDef.unitWidth = 1.25;
+    homeDef.unitHeight = 1.0;
+    homeDef.groupFlags = GroupNav;
+
+    dlg.setEditLayoutMode(true);
+    QVERIFY(dlg.isEditLayoutMode());
+    QVERIFY(dlg.addKeyToLayout(homeDef));
+    QCOMPARE(canvas->allKeys().size(), initialCount + 1);
+
+    KeyCapButton *addedBtn = canvas->findKey(74);
+    QVERIFY(addedBtn != nullptr);
+    const QString addedId = addedBtn->keyId();
+
+    // Move key to where it physically sits on another laptop
+    QVERIFY(canvas->moveKey(addedId, 16.25, 2.5));
+    QCOMPARE(addedBtn->posX(), 16.25);
+    QCOMPARE(addedBtn->posY(), 2.5);
+
+    // Remove a key that might not exist on another model (e.g. Copilot)
+    KeyCapButton *copilotBtn = canvas->findKeyById(QStringLiteral("copilot"));
+    QVERIFY(copilotBtn != nullptr);
+    QCOMPARE(canvas->removeKeysById({QStringLiteral("copilot")}), 1);
+    QCOMPARE(canvas->allKeys().size(), initialCount);
+
+    // Save preset under a custom laptop name
+    const QString customPreset = QStringLiteral("Custom 16inch Test Laptop");
+    QVERIFY(dlg.saveLayoutPresetAs(customPreset));
+
+    // Re-open PerKeyStudioDialog fresh and verify persistence + restoration
+    PerKeyStudioDialog dlgReloaded(nullptr, nullptr);
+    QCOMPARE(dlgReloaded.layoutPresetCombo()->currentText(), customPreset);
+    KeyboardCanvasWidget *reloadedCanvas = dlgReloaded.keyboardCanvas();
+    QCOMPARE(reloadedCanvas->allKeys().size(), initialCount);
+    QVERIFY(reloadedCanvas->findKeyById(QStringLiteral("copilot")) == nullptr);
+
+    KeyCapButton *reloadedHome = reloadedCanvas->findKey(74);
+    QVERIFY(reloadedHome != nullptr);
+    QCOMPARE(reloadedHome->posX(), 16.25);
+    QCOMPARE(reloadedHome->posY(), 2.5);
+    QCOMPARE(reloadedHome->unitWidth(), 1.25);
+
+    // Deleting custom preset reverts to default
+    QVERIFY(dlgReloaded.deleteLayoutPreset(customPreset, false));
+    QCOMPARE(dlgReloaded.layoutPresetCombo()->currentText(), KeyboardLayoutStore::defaultPresetName());
+}
+
+void PerKeyLayoutTest::dragKeyInEditModeMovesPositionWithSnap() {
+    PerKeyStudioDialog dlg(nullptr, nullptr);
+    dlg.resize(1040, 740);
+    dlg.show();
+    QApplication::processEvents();
+
+    dlg.setEditLayoutMode(true);
+    KeyboardCanvasWidget *canvas = dlg.keyboardCanvas();
+    KeyCapButton *escBtn = canvas->findKeyById(QStringLiteral("esc"));
+    QVERIFY(escBtn != nullptr);
+    const double startX = escBtn->posX();
+    const double startY = escBtn->posY();
+
+    const QPoint localCenter(escBtn->width() / 2, escBtn->height() / 2);
+    const QPoint startGlobal = escBtn->mapToGlobal(localCenter);
+    const QPoint dragDelta(escBtn->width() * 2, escBtn->height());
+
+    QMouseEvent pressEvt(QEvent::MouseButtonPress, QPointF(localCenter), QPointF(startGlobal),
+                         Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(escBtn, &pressEvt);
+
+    QMouseEvent moveEvt(QEvent::MouseMove, QPointF(localCenter + dragDelta),
+                        QPointF(startGlobal + dragDelta), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(escBtn, &moveEvt);
+
+    QMouseEvent releaseEvt(QEvent::MouseButtonRelease, QPointF(localCenter + dragDelta),
+                           QPointF(startGlobal + dragDelta), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(escBtn, &releaseEvt);
+    QApplication::processEvents();
+
+    QVERIFY2(escBtn->posX() > startX + 0.5, qPrintable(QString("expected X moved from %1, got %2").arg(startX).arg(escBtn->posX())));
+    QVERIFY2(escBtn->posY() > startY + 0.25, qPrintable(QString("expected Y moved from %1, got %2").arg(startY).arg(escBtn->posY())));
+    // Snapped cleanly to 0.25u increments
+    QCOMPARE(std::fmod(escBtn->posX() * 4.0, 1.0), 0.0);
+    QCOMPARE(std::fmod(escBtn->posY() * 4.0, 1.0), 0.0);
+}
+
+void PerKeyLayoutTest::jsonExportImportRoundTrip() {
+    KeyboardLayoutPreset src = KeyboardLayoutStore::builtInPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"));
+    src.name = QStringLiteral("Portable MSI Generalized Preset");
+    src.isBuiltIn = false;
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString path = tempDir.filePath(QStringLiteral("msi_layout.json"));
+
+    QString err;
+    QVERIFY2(KeyboardLayoutStore::exportPresetToFile(src, path, &err), qPrintable(err));
+
+    KeyboardLayoutPreset loaded;
+    QVERIFY2(KeyboardLayoutStore::importPresetFromFile(path, loaded, &err), qPrintable(err));
+    QCOMPARE(loaded.name, src.name);
+    QCOMPARE(loaded.keys.size(), src.keys.size());
+    QCOMPARE(loaded.keys.last().msiCode, src.keys.last().msiCode);
+    QCOMPARE(loaded.keys.last().x, src.keys.last().x);
+    QCOMPARE(loaded.keys.last().y, src.keys.last().y);
+}
+
+void PerKeyLayoutTest::keyEditorPrioritizesMissingKeysAndFullSizeColorModesAdapt() {
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    const QList<KeyDefinition> compactKeys = studio.keyboardCanvas()->layoutKeys();
+
+    KeyDefinition initial;
+    initial.x = 16.0;
+    initial.y = 2.0;
+    KeyEditorDialog editor(true, compactKeys, initial, nullptr, {}, &studio);
+
+    const auto combos = editor.findChildren<QComboBox *>();
+    QComboBox *catalogCombo = nullptr;
+    for (QComboBox *c : combos) {
+        if (c->count() > 20) {
+            catalogCombo = c;
+            break;
+        }
+    }
+    QVERIFY(catalogCombo != nullptr);
+    QVERIFY(catalogCombo->itemText(1).startsWith(QStringLiteral("[Missing]")));
+
+    const int npPlusIdx = catalogCombo->findText(QStringLiteral("Numpad + (2u Tall)"), Qt::MatchContains);
+    QVERIFY(npPlusIdx > 0);
+    catalogCombo->setCurrentIndex(npPlusIdx);
+
+    const KeyDefinition chosen = editor.resultDefinition();
+    QCOMPARE(chosen.msiCode, 87);
+    QCOMPARE(chosen.label, QStringLiteral("NP +"));
+    QCOMPARE(chosen.unitHeight, 2.0);
+    QCOMPARE(chosen.x, 16.0);
+    QCOMPARE(chosen.y, 2.0);
+    QVERIFY((chosen.groupFlags & GroupNumpad) != 0);
+
+    // Switch to full-size layout preset and verify color mode adaptation covers added Numpad keys
+    QVERIFY(studio.selectLayoutPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"), false));
+    auto *modeCombo = studio.findChild<QComboBox *>();
+    QVERIFY(modeCombo != nullptr);
+    const int rainbowIdx = modeCombo->findText(QStringLiteral("Rainbow Wave"));
+    QVERIFY(rainbowIdx >= 0);
+    modeCombo->setCurrentIndex(rainbowIdx);
+
+    KeyCapButton *kpPlusBtn = studio.keyboardCanvas()->findKey(87);
+    QVERIFY(kpPlusBtn != nullptr);
+    QVERIFY(kpPlusBtn->isBorderKey());
+    QVERIFY(kpPlusBtn->color().isValid());
+
+    // Switching presets must leave zero stale ghost KeyCapButton children in canvas
+    QCOMPARE(studio.keyboardCanvas()->findChildren<KeyCapButton *>().size(),
+             studio.keyboardCanvas()->layoutKeys().size());
+    QVERIFY(studio.selectLayoutPreset(KeyboardLayoutStore::defaultPresetName(), false));
+    QCOMPARE(studio.keyboardCanvas()->findChildren<KeyCapButton *>().size(),
+             studio.keyboardCanvas()->layoutKeys().size());
+}
+
+void PerKeyLayoutTest::saveColorModeUpdatesEffectModeAndDeletingClearsIt() {
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    QSignalSpy appliedSpy(&studio, &PerKeyStudioDialog::effectModeApplied);
+    QSignalSpy listSpy(&studio, &PerKeyStudioDialog::effectModeListChanged);
+
+    KeyCapButton *escBtn = studio.keyboardCanvas()->findKeyById(QStringLiteral("esc"));
+    QVERIFY(escBtn != nullptr);
+    escBtn->setColor(QColor(0, 240, 255));
+
+    const QString customModeName = QStringLiteral("Studio Cyber Effect");
+    QVERIFY(studio.saveColorModeAs(customModeName, true));
+    QCOMPARE(appliedSpy.count(), 1);
+    QCOMPARE(appliedSpy.takeFirst().at(0).toString(), customModeName);
+    QCOMPARE(listSpy.count(), 1);
+    QCOMPARE(KeyboardLayoutStore::activePerKeyEffectMode(), customModeName);
+    QVERIFY(KeyboardLayoutStore::customColorModeNames().contains(customModeName));
+
+    const QMap<int, QColor> resolved = KeyboardLayoutStore::resolveColorMode(
+        customModeName, studio.keyboardCanvas()->layoutKeys());
+    QCOMPARE(resolved.value(41), QColor(0, 240, 255));
+
+    QVERIFY(studio.deleteCustomColorMode(customModeName, false));
+    QCOMPARE(KeyboardLayoutStore::activePerKeyEffectMode(), QString());
+    QVERIFY(!KeyboardLayoutStore::customColorModeNames().contains(customModeName));
+}
+
+void PerKeyLayoutTest::unrestrictedKeyDimensionsWorkForTinyAndLargeKeys() {
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    studio.resize(1040, 760);
+    studio.show();
+    QApplication::processEvents();
+    studio.setEditLayoutMode(true);
+
+    KeyDefinition tinyDef;
+    tinyDef.label = QStringLiteral("DOT");
+    tinyDef.msiCode = 110;
+    tinyDef.x = 15.25;
+    tinyDef.y = 0.0;
+    tinyDef.unitWidth = 0.15;
+    tinyDef.unitHeight = 0.20;
+    tinyDef.groupFlags = GroupNone;
+
+    KeyDefinition hugeDef;
+    hugeDef.label = QStringLiteral("LIGHTBAR");
+    hugeDef.msiCode = 111;
+    hugeDef.x = 0.0;
+    hugeDef.y = 6.5;
+    hugeDef.unitWidth = 18.0;
+    hugeDef.unitHeight = 6.0;
+    hugeDef.groupFlags = GroupNone;
+
+    QVERIFY(studio.addKeyToLayout(tinyDef));
+    QVERIFY(studio.addKeyToLayout(hugeDef));
+    QApplication::processEvents();
+
+    KeyCapButton *tinyBtn = studio.keyboardCanvas()->findKey(110);
+    KeyCapButton *hugeBtn = studio.keyboardCanvas()->findKey(111);
+    QVERIFY(tinyBtn != nullptr);
+    QVERIFY(hugeBtn != nullptr);
+    QCOMPARE(tinyBtn->unitWidth(), 0.15);
+    QCOMPARE(tinyBtn->unitHeight(), 0.20);
+    QVERIFY(tinyBtn->width() < 28 && tinyBtn->height() < 30);
+    QCOMPARE(hugeBtn->unitWidth(), 18.0);
+    QCOMPARE(hugeBtn->unitHeight(), 6.0);
+
+    const QString presetName = QStringLiteral("Unrestricted Sizes Test");
+    QVERIFY(studio.saveLayoutPresetAs(presetName));
+
+    PerKeyStudioDialog reloaded(nullptr, nullptr);
+    KeyCapButton *reloadedTiny = reloaded.keyboardCanvas()->findKey(110);
+    KeyCapButton *reloadedHuge = reloaded.keyboardCanvas()->findKey(111);
+    QVERIFY(reloadedTiny != nullptr);
+    QVERIFY(reloadedHuge != nullptr);
+    QCOMPARE(reloadedTiny->unitWidth(), 0.15);
+    QCOMPARE(reloadedTiny->unitHeight(), 0.20);
+    QCOMPARE(reloadedHuge->unitWidth(), 18.0);
+    QCOMPARE(reloadedHuge->unitHeight(), 6.0);
+}
+
+void PerKeyLayoutTest::widthAndHeightShareEqualSquareUnit() {
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    studio.resize(1120, 780);
+    studio.show();
+    QApplication::processEvents();
+
+    KeyboardCanvasWidget *canvas = studio.keyboardCanvas();
+    KeyCapButton *key1 = canvas->findKeyById(QStringLiteral("1"));
+    QVERIFY(key1 != nullptr);
+    QCOMPARE(key1->unitWidth(), 1.0);
+    QCOMPARE(key1->unitHeight(), 1.0);
+    QCOMPARE(key1->width(), key1->height());
+
+    KeyDefinition sq2;
+    sq2.label = QStringLiteral("SQ2");
+    sq2.msiCode = 112;
+    sq2.x = 16.0;
+    sq2.y = 0.0;
+    sq2.unitWidth = 2.0;
+    sq2.unitHeight = 2.0;
+    QVERIFY(studio.addKeyToLayout(sq2));
+    QApplication::processEvents();
+
+    KeyCapButton *sq2Btn = canvas->findKey(112);
+    QVERIFY(sq2Btn != nullptr);
+    QCOMPARE(sq2Btn->width(), sq2Btn->height());
+
+    // Even in Full Size + Edit mode, 1:1 square unit invariant holds
+    studio.setEditLayoutMode(true);
+    QVERIFY(studio.selectLayoutPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"), false));
+    QApplication::processEvents();
+    KeyCapButton *kp7 = canvas->findKey(95);
+    QVERIFY(kp7 != nullptr);
+    QCOMPARE(kp7->width(), kp7->height());
+}
+
 int main(int argc, char *argv[]) {
     QStandardPaths::setTestModeEnabled(true);
     QApplication app(argc, argv);
@@ -547,6 +896,9 @@ int main(int argc, char *argv[]) {
 
     WindowActionsTest windowActionsTest;
     status |= QTest::qExec(&windowActionsTest, argc, argv);
+
+    PerKeyLayoutTest perKeyLayoutTest;
+    status |= QTest::qExec(&perKeyLayoutTest, argc, argv);
 
     return status != 0 ? 1 : 0;
 }

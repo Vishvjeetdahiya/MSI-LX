@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QColor>
+#include <QMap>
 #include <QThread>
 #include <QMutex>
 #include <atomic>
@@ -48,6 +49,8 @@ private:
     QColor m_secondaryColor = QColor(237, 163, 255);
     int m_brightness = 100;
     double m_speed = 1.5;
+    bool m_hasCustomProfile = false;
+    QMap<int, QColor> m_customKeyColors;
 };
 
 class KlcController : public QObject {
@@ -79,6 +82,9 @@ public:
 
     void applyCustomProfile(const QMap<int, QColor> &keyColors, bool persistentFirmware = true);
     void previewCustomProfile(const QMap<int, QColor> &keyColors);
+    void setCustomProfile(const QMap<int, QColor> &keyColors);
+    void clearCustomProfile();
+    bool hasCustomProfile() const { return m_hasCustomProfile; }
 
     void checkAndStopExternalService();
 
@@ -103,6 +109,8 @@ private:
     QColor m_secondaryColor = QColor(237, 163, 255);
     int m_brightness = 100;
     double m_speed = 1.5;
+    bool m_hasCustomProfile = false;
+    QMap<int, QColor> m_customKeyColors;
 };
 
 #endif
