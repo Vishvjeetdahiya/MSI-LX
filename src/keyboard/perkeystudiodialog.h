@@ -289,10 +289,6 @@ private slots:
     void onSnapToggled(bool enabled);
     void onSnapStepComboChanged(int index);
     void onKeyGapSpinChanged(double value);
-    void onZoomInClicked();
-    void onZoomOutClicked();
-    void onZoomResetClicked();
-    void onCanvasZoomChanged(double factor);
     void onActiveKeyChanged(KeyCapButton *key);
     void onKeyInspectorSpinChanged();
     void onCanvasLayoutChanged();
@@ -347,9 +343,6 @@ private:
     QCheckBox *m_snapGridCheck = nullptr;
     QComboBox *m_snapStepCombo = nullptr;
     QDoubleSpinBox *m_keyGapSpin = nullptr;
-    QPushButton *m_zoomOutBtn = nullptr;
-    QPushButton *m_zoomResetBtn = nullptr;
-    QPushButton *m_zoomInBtn = nullptr;
     QLabel *m_inspectorKeyLabel = nullptr;
     QSpinBox *m_inspectorMsiSpin = nullptr;
     QDoubleSpinBox *m_posXSpin = nullptr;

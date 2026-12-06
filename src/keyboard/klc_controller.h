@@ -14,12 +14,9 @@ enum class KeyboardLightingMode {
     Reactive,
     RainbowWave,
     RainbowVortex,
-    PlasmaSwirl,
     ReactiveRipple,
     Firestorm,
-    MatrixRain,
     Aurora,
-    Starlight,
     Off
 };
 

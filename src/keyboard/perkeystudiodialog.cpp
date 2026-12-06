@@ -1268,32 +1268,6 @@ void PerKeyStudioDialog::setupUi() {
     headerLayout->addWidget(titleLabel);
     headerLayout->addStretch();
 
-    auto *zoomLbl = new QLabel(tr("Zoom:"), this);
-    headerLayout->addWidget(zoomLbl);
-
-    m_zoomOutBtn = makeActionBtn(tr("-"), this);
-    m_zoomOutBtn->setAutoDefault(false);
-    m_zoomOutBtn->setFixedWidth(28);
-    m_zoomOutBtn->setToolTip(tr("Zoom out keyboard view (Ctrl + Mouse Wheel Down)"));
-    connect(m_zoomOutBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onZoomOutClicked);
-    headerLayout->addWidget(m_zoomOutBtn);
-
-    m_zoomResetBtn = makeActionBtn(tr("100%"), this);
-    m_zoomResetBtn->setAutoDefault(false);
-    m_zoomResetBtn->setMinimumWidth(54);
-    m_zoomResetBtn->setToolTip(tr("Reset vector zoom to 100% (Fit)"));
-    connect(m_zoomResetBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onZoomResetClicked);
-    headerLayout->addWidget(m_zoomResetBtn);
-
-    m_zoomInBtn = makeActionBtn(tr("+"), this);
-    m_zoomInBtn->setAutoDefault(false);
-    m_zoomInBtn->setFixedWidth(28);
-    m_zoomInBtn->setToolTip(tr("Zoom in keyboard view vectorially (Ctrl + Mouse Wheel Up)"));
-    connect(m_zoomInBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onZoomInClicked);
-    headerLayout->addWidget(m_zoomInBtn);
-
-    headerLayout->addSpacing(8);
-
     m_editLayoutBtn = makeActionBtn(tr("Edit Key Layout"), this, true);
     m_editLayoutBtn->setCheckable(true);
     m_editLayoutBtn->setToolTip(tr("Add missing keys and drag keys to match your laptop's physical keyboard"));
@@ -1330,8 +1304,6 @@ void PerKeyStudioDialog::setupUi() {
             this, &PerKeyStudioDialog::onRemoveSpecificKey);
     connect(m_keyboardCanvas, &KeyboardCanvasWidget::addKeyAtRequested,
             this, &PerKeyStudioDialog::onAddKeyAt);
-    connect(m_keyboardCanvas, &KeyboardCanvasWidget::zoomChanged,
-            this, &PerKeyStudioDialog::onCanvasZoomChanged);
     connect(m_keyboardCanvas, &KeyboardCanvasWidget::wheelZoomRequested,
             this, [this](int deltaY, const QPoint &canvasPos) {
                 const double factor = (deltaY > 0) ? 1.15 : (1.0 / 1.15);
@@ -2170,30 +2142,6 @@ void PerKeyStudioDialog::applyZoomPreservingViewport(double newZoom, const QPoin
     }
     if (vbar) {
         vbar->setValue(qRound(newOriginY + logicalY * newUnit - viewportAnchor.y()));
-    }
-}
-
-void PerKeyStudioDialog::onZoomInClicked() {
-    const QPointF center(
-        m_canvasScrollArea ? m_canvasScrollArea->viewport()->width() * 0.5 : 0.0,
-        m_canvasScrollArea ? m_canvasScrollArea->viewport()->height() * 0.5 : 0.0);
-    applyZoomPreservingViewport(m_keyboardCanvas->zoomFactor() * 1.25, center);
-}
-
-void PerKeyStudioDialog::onZoomOutClicked() {
-    const QPointF center(
-        m_canvasScrollArea ? m_canvasScrollArea->viewport()->width() * 0.5 : 0.0,
-        m_canvasScrollArea ? m_canvasScrollArea->viewport()->height() * 0.5 : 0.0);
-    applyZoomPreservingViewport(m_keyboardCanvas->zoomFactor() / 1.25, center);
-}
-
-void PerKeyStudioDialog::onZoomResetClicked() {
-    m_keyboardCanvas->resetZoom();
-}
-
-void PerKeyStudioDialog::onCanvasZoomChanged(double factor) {
-    if (m_zoomResetBtn) {
-        m_zoomResetBtn->setText(QString("%1%").arg(qRound(factor * 100.0)));
     }
 }
 

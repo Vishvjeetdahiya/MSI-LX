@@ -847,11 +847,6 @@
              </item>
              <item>
               <property name="text">
-               <string>Liquid Plasma (Color Warp)</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
                <string>Shockwave Ripple (Reactive)</string>
               </property>
              </item>
@@ -862,17 +857,7 @@
              </item>
              <item>
               <property name="text">
-               <string>Matrix Digital Rain</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
                <string>Aurora Borealis</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>Cosmic Starlight (Sparkle)</string>
               </property>
              </item>
              <item>

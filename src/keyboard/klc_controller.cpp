@@ -1,4 +1,5 @@
 #include "klc_controller.h"
+#include "keyboard_layout.h"
 #include "klc_keymap.h"
 #include "klc_protocol.h"
 
@@ -10,12 +11,10 @@
 #include <chrono>
 #include <deque>
 #include <fcntl.h>
-#include <random>
 #include <unistd.h>
 #include <poll.h>
 #include <dirent.h>
 #include <linux/input.h>
-#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -155,13 +154,6 @@ struct RippleWave {
     double startTime;
 };
 
-struct RainStream {
-    double x;
-    double y;
-    double speedMul;
-    double tailLen;
-};
-
 std::vector<int> openKeyboardFds() {
     std::vector<int> fds;
     DIR *dir = opendir("/dev/input");
@@ -188,49 +180,39 @@ std::vector<int> openKeyboardFds() {
     return fds;
 }
 
-KeyPos2D keyNormalizedPos(const char *name) {
-    static const std::unordered_map<std::string, KeyPos2D> map = {
-        {"esc", {0.5 / 19.0, 0.0}}, {"f1", {1.5 / 19.0, 0.0}}, {"f2", {2.5 / 19.0, 0.0}},
-        {"f3", {3.5 / 19.0, 0.0}}, {"f4", {4.5 / 19.0, 0.0}}, {"f5", {5.5 / 19.0, 0.0}},
-        {"f6", {6.5 / 19.0, 0.0}}, {"f7", {7.5 / 19.0, 0.0}}, {"f8", {8.5 / 19.0, 0.0}},
-        {"f9", {9.5 / 19.0, 0.0}}, {"f10", {10.5 / 19.0, 0.0}}, {"f11", {11.5 / 19.0, 0.0}},
-        {"f12", {12.5 / 19.0, 0.0}}, {"prtsc", {13.5 / 19.0, 0.0}}, {"scrlk", {14.5 / 19.0, 0.0}},
-        {"del", {15.5 / 19.0, 0.0}}, {"pgup", {16.5 / 19.0, 0.0}}, {"pgdn", {17.5 / 19.0, 0.0}},
-        {"power", {18.5 / 19.0, 0.0}},
+struct LayoutPositionTable {
+    std::vector<KeyPos2D> positions;
+    double aspect = 14.50 / 5.65;
+};
 
-        {"grave", {0.5 / 15.0, 0.2}}, {"1", {1.5 / 15.0, 0.2}}, {"2", {2.5 / 15.0, 0.2}},
-        {"3", {3.5 / 15.0, 0.2}}, {"4", {4.5 / 15.0, 0.2}}, {"5", {5.5 / 15.0, 0.2}},
-        {"6", {6.5 / 15.0, 0.2}}, {"7", {7.5 / 15.0, 0.2}}, {"8", {8.5 / 15.0, 0.2}},
-        {"9", {9.5 / 15.0, 0.2}}, {"0", {10.5 / 15.0, 0.2}}, {"minus", {11.5 / 15.0, 0.2}},
-        {"equal", {12.5 / 15.0, 0.2}}, {"backspace", {14.0 / 15.0, 0.2}},
+LayoutPositionTable buildFinalLayoutPositions() {
+    LayoutPositionTable table;
+    const KeyboardLayoutPreset layout =
+        KeyboardLayoutStore::builtInPreset(KeyboardLayoutStore::defaultPresetName());
 
-        {"tab", {0.75 / 15.0, 0.4}}, {"q", {2.0 / 15.0, 0.4}}, {"w", {3.0 / 15.0, 0.4}},
-        {"e", {4.0 / 15.0, 0.4}}, {"r", {5.0 / 15.0, 0.4}}, {"t", {6.0 / 15.0, 0.4}},
-        {"y", {7.0 / 15.0, 0.4}}, {"u", {8.0 / 15.0, 0.4}}, {"i", {9.0 / 15.0, 0.4}},
-        {"o", {10.0 / 15.0, 0.4}}, {"p", {11.0 / 15.0, 0.4}}, {"lbracket", {12.0 / 15.0, 0.4}},
-        {"rbracket", {13.0 / 15.0, 0.4}}, {"backslash", {14.25 / 15.0, 0.4}},
+    double maxR = 14.50;
+    double maxB = 5.65;
+    for (const auto &k : layout.keys) {
+        maxR = std::max(maxR, k.x + k.unitWidth);
+        maxB = std::max(maxB, k.y + k.unitHeight);
+    }
+    table.aspect = maxR / std::max(1.0, maxB);
 
-        {"caps", {0.875 / 15.0, 0.6}}, {"a", {2.25 / 15.0, 0.6}}, {"s", {3.25 / 15.0, 0.6}},
-        {"d", {4.25 / 15.0, 0.6}}, {"f", {5.25 / 15.0, 0.6}}, {"g", {6.25 / 15.0, 0.6}},
-        {"h", {7.25 / 15.0, 0.6}}, {"j", {8.25 / 15.0, 0.6}}, {"k", {9.25 / 15.0, 0.6}},
-        {"l", {10.25 / 15.0, 0.6}}, {"semicolon", {11.25 / 15.0, 0.6}},
-        {"apostrophe", {12.25 / 15.0, 0.6}}, {"enter", {13.875 / 15.0, 0.6}},
+    QMap<int, KeyPos2D> codeToPos;
+    for (const auto &k : layout.keys) {
+        codeToPos.insert(k.msiCode, KeyPos2D{
+            (k.x + k.unitWidth * 0.5) / maxR,
+            (k.y + k.unitHeight * 0.5) / maxB
+        });
+    }
 
-        {"lshift", {1.125 / 15.0, 0.8}}, {"102nd", {1.8 / 15.0, 0.8}}, {"z", {2.75 / 15.0, 0.8}},
-        {"x", {3.75 / 15.0, 0.8}}, {"c", {4.75 / 15.0, 0.8}}, {"v", {5.75 / 15.0, 0.8}},
-        {"b", {6.75 / 15.0, 0.8}}, {"n", {7.75 / 15.0, 0.8}}, {"m", {8.75 / 15.0, 0.8}},
-        {"comma", {9.75 / 15.0, 0.8}}, {"period", {10.75 / 15.0, 0.8}}, {"slash", {11.75 / 15.0, 0.8}},
-        {"rshift", {13.125 / 15.0, 0.8}}, {"up", {14.5 / 15.0, 0.8}},
-
-        {"lctrl", {0.625 / 15.25, 1.0}}, {"lwin", {1.875 / 15.25, 1.0}},
-        {"lalt", {3.125 / 15.25, 1.0}}, {"space", {6.375 / 15.25, 1.0}},
-        {"ralt", {9.625 / 15.25, 1.0}}, {"fn", {10.75 / 15.25, 1.0}},
-        {"copilot", {11.75 / 15.25, 1.0}}, {"rctrl", {11.75 / 15.25, 1.0}},
-        {"left", {12.75 / 15.25, 1.0}}, {"down", {13.75 / 15.25, 1.0}},
-        {"right", {14.75 / 15.25, 1.0}}
-    };
-    auto it = map.find(name);
-    return (it != map.end()) ? it->second : KeyPos2D{0.5, 0.5};
+    table.positions.resize(KLC::ALL_KEYS.size(), KeyPos2D{0.5, 0.5});
+    for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
+        if (codeToPos.contains(KLC::ALL_KEYS[i].msi)) {
+            table.positions[i] = codeToPos.value(KLC::ALL_KEYS[i].msi);
+        }
+    }
+    return table;
 }
 
 QColor fireRamp(double heat) {
@@ -292,34 +274,24 @@ void KlcWorker::run() {
         evdevToKeyIdx[KLC::ALL_KEYS[i].evdev] = i;
     }
 
-    int lshiftIdx = -1, lwinIdx = -1;
+    int lshiftIdx = -1, lwinIdx = -1, copilotIdx = -1;
     for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
-        if (strcmp(KLC::ALL_KEYS[i].name, "lshift") == 0) lshiftIdx = static_cast<int>(i);
-        if (strcmp(KLC::ALL_KEYS[i].name, "lwin") == 0) lwinIdx = static_cast<int>(i);
+        if (strcmp(KLC::ALL_KEYS[i].name, "left_shift") == 0) lshiftIdx = static_cast<int>(i);
+        if (strcmp(KLC::ALL_KEYS[i].name, "windows") == 0) lwinIdx = static_cast<int>(i);
+        if (strcmp(KLC::ALL_KEYS[i].name, "copilot") == 0) copilotIdx = static_cast<int>(i);
+    }
+    if (copilotIdx >= 0 && evdevToKeyIdx.find(97) == evdevToKeyIdx.end()) {
+        evdevToKeyIdx[97] = static_cast<size_t>(copilotIdx);
     }
 
     std::vector<int> fds = openKeyboardFds();
     std::vector<KeyState> keyStates(KLC::ALL_KEYS.size());
     std::vector<QColor> lastColors(KLC::ALL_KEYS.size(), QColor(0, 0, 0));
-    std::vector<KeyPos2D> keyPositions(KLC::ALL_KEYS.size());
-    for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
-        keyPositions[i] = keyNormalizedPos(KLC::ALL_KEYS[i].name);
-    }
-
-    std::mt19937 rng(std::random_device{}());
-    std::uniform_real_distribution<double> rand01(0.0, 1.0);
-    std::uniform_int_distribution<size_t> randKeyIdx(0, KLC::ALL_KEYS.size() - 1);
+    const LayoutPositionTable layoutTable = buildFinalLayoutPositions();
+    const std::vector<KeyPos2D> &keyPositions = layoutTable.positions;
+    const double layoutAspect = layoutTable.aspect;
 
     std::deque<RippleWave> ripples;
-    std::vector<double> starEnergy(KLC::ALL_KEYS.size(), 0.0);
-    std::vector<double> starHue(KLC::ALL_KEYS.size(), 0.0);
-    std::vector<RainStream> rainStreams(18);
-    for (size_t s = 0; s < rainStreams.size(); ++s) {
-        rainStreams[s].x = (static_cast<double>(s) + 0.5) / static_cast<double>(rainStreams.size());
-        rainStreams[s].y = -rand01(rng) * 1.4;
-        rainStreams[s].speedMul = 0.65 + 0.85 * rand01(rng);
-        rainStreams[s].tailLen = 0.35 + 0.45 * rand01(rng);
-    }
 
     auto startTime = std::chrono::steady_clock::now();
     auto lastFrameTime = startTime;
@@ -327,7 +299,6 @@ void KlcWorker::run() {
     double animTime = 0.0;
     double wavePhase = 0.0;
     double vortexPhase = 0.0;
-    double starSpawnAccum = 0.0;
     KeyboardLightingMode prevMode = KeyboardLightingMode::Off;
 
     while (m_running) {
@@ -349,14 +320,7 @@ void KlcWorker::run() {
         if (mode != prevMode) {
             if (mode == KeyboardLightingMode::ReactiveRipple) {
                 ripples.clear();
-                ripples.push_back({0.5, 0.5, nowSecLoop});
-            } else if (mode == KeyboardLightingMode::Starlight) {
-                std::fill(starEnergy.begin(), starEnergy.end(), 0.0);
-                for (int k = 0; k < 8; ++k) {
-                    size_t idx = randKeyIdx(rng);
-                    starEnergy[idx] = 0.4 + 0.6 * rand01(rng);
-                    starHue[idx] = rand01(rng);
-                }
+                ripples.push_back({0.48, 0.52, nowSecLoop});
             }
             prevMode = mode;
         }
@@ -429,12 +393,6 @@ void KlcWorker::run() {
                                         ripples.pop_front();
                                     }
                                 }
-                            } else if (mode == KeyboardLightingMode::Starlight && ev.value == 1) {
-                                if (it != evdevToKeyIdx.end()) {
-                                    size_t idx = it->second;
-                                    starEnergy[idx] = 1.0;
-                                    starHue[idx] = rand01(rng);
-                                }
                             }
                         }
                     }
@@ -493,33 +451,16 @@ void KlcWorker::run() {
 
             QMap<int, QColor> keyColorMap;
             for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
-                double dx = (keyPositions[i].x - 0.5) * 2.2;
-                double dy = keyPositions[i].y - 0.5;
+                double dx = (keyPositions[i].x - 0.5) * layoutAspect;
+                double dy = keyPositions[i].y - 0.52;
                 double angle = std::atan2(dy, dx) / (2.0 * M_PI);
                 double dist = std::hypot(dx, dy);
-                double hue = wrap01(angle + dist * 0.38 - vortexPhase);
+                double hue = wrap01(angle + dist * 0.34 - vortexPhase);
                 keyColorMap.insert(KLC::ALL_KEYS[i].msi, scaleBrightness(QColor::fromHsvF(hue, 1.0, 1.0), brightness));
             }
             QColor fallbackColor = scaleBrightness(QColor::fromHsvF(vortexPhase, 1.0, 1.0), brightness);
             m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, fallbackColor));
             msleep(14);
-        } else if (mode == KeyboardLightingMode::PlasmaSwirl) {
-            QMap<int, QColor> keyColorMap;
-            for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
-                const auto &p = keyPositions[i];
-                double v1 = std::sin(p.x * 6.5 + animTime * 1.4);
-                double v2 = std::sin(p.y * 5.2 - animTime * 1.7);
-                double v3 = std::sin((p.x * 4.5 + p.y * 3.5) + animTime * 1.1);
-                double r = std::hypot((p.x - 0.5) * 2.0, p.y - 0.5);
-                double v4 = std::sin(r * 7.0 - animTime * 2.0);
-                double mix = (v1 + v2 + v3 + v4) * 0.25;
-                double hue = wrap01(mix * 0.70 + animTime * 0.08);
-                double val = std::clamp(0.72 + 0.28 * std::cos(mix * M_PI), 0.35, 1.0);
-                keyColorMap.insert(KLC::ALL_KEYS[i].msi, scaleBrightness(QColor::fromHsvF(hue, 1.0, val), brightness));
-            }
-            QColor fallbackColor = scaleBrightness(QColor::fromHsvF(wrap01(animTime * 0.08), 1.0, 0.75), brightness);
-            m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, fallbackColor));
-            msleep(16);
         } else if (mode == KeyboardLightingMode::ReactiveRipple) {
             while (!ripples.empty() && (nowSec - ripples.front().startTime) > 2.2) {
                 ripples.pop_front();
@@ -529,7 +470,7 @@ void KlcWorker::run() {
             QColor ringCore = scaleBrightness(secondary, brightness);
             QColor hotWhite = scaleBrightness(QColor(255, 255, 255), brightness);
 
-            double waveSpeed = 1.75 * speedRate;
+            double waveSpeed = 1.85 * speedRate;
             QMap<int, QColor> keyColorMap;
             for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
                 const auto &kp = keyPositions[i];
@@ -538,11 +479,11 @@ void KlcWorker::run() {
                     double age = nowSec - rip.startTime;
                     if (age < 0.0) continue;
                     double radius = age * waveSpeed;
-                    double dist = std::hypot((kp.x - rip.x) * 2.4, kp.y - rip.y);
+                    double dist = std::hypot((kp.x - rip.x) * layoutAspect, kp.y - rip.y);
                     double ringDelta = std::abs(dist - radius);
-                    double ring = std::exp(-(ringDelta * ringDelta) / (2.0 * 0.20 * 0.20));
+                    double ring = std::exp(-(ringDelta * ringDelta) / (2.0 * 0.22 * 0.22));
                     double fade = std::exp(-0.95 * age);
-                    double originFlash = (dist < 0.14 && age < 0.22) ? (1.0 - age / 0.22) * 0.8 : 0.0;
+                    double originFlash = (dist < 0.16 && age < 0.22) ? (1.0 - age / 0.22) * 0.8 : 0.0;
                     peak = std::max(peak, std::clamp(ring * fade + originFlash, 0.0, 1.0));
                 }
 
@@ -559,69 +500,23 @@ void KlcWorker::run() {
             QMap<int, QColor> keyColorMap;
             for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
                 const auto &kp = keyPositions[i];
-                double n1 = std::sin(kp.x * 11.0 + kp.y * 4.5 + upT * 1.4);
-                double n2 = std::sin(kp.x * 19.0 - kp.y * 7.0 + upT * 2.1 + 1.3);
-                double n3 = std::cos(kp.x * 7.0 + upT * 0.9 + std::sin(kp.y * 5.0 + upT));
+                double n1 = std::sin(kp.x * 11.5 + kp.y * 4.2 + upT * 1.4);
+                double n2 = std::sin(kp.x * 19.5 - kp.y * 6.8 + upT * 2.1 + 1.3);
+                double n3 = std::cos(kp.x * 7.2 + upT * 0.9 + std::sin(kp.y * 4.8 + upT));
                 double flicker = 0.5 + 0.5 * (n1 * 0.45 + n2 * 0.35 + n3 * 0.20);
-                double baseHeat = 0.32 + 0.68 * kp.y;
-                double heat = std::clamp(baseHeat * (0.48 + 0.64 * flicker) - (1.0 - kp.y) * 0.16, 0.0, 1.0);
+                double baseHeat = 0.28 + 0.72 * kp.y;
+                double heat = std::clamp(baseHeat * (0.48 + 0.64 * flicker) - (1.0 - kp.y) * 0.15, 0.0, 1.0);
                 keyColorMap.insert(KLC::ALL_KEYS[i].msi, scaleBrightness(fireRamp(heat), brightness));
             }
             m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, scaleBrightness(QColor(80, 10, 0), brightness)));
-            msleep(16);
-        } else if (mode == KeyboardLightingMode::MatrixRain) {
-            double baseDropVel = 0.72 * speedRate;
-            for (auto &st : rainStreams) {
-                st.y += dtSec * baseDropVel * st.speedMul;
-                if (st.y - st.tailLen > 1.15) {
-                    st.y = -0.1 - rand01(rng) * 0.8;
-                    st.speedMul = 0.65 + 0.85 * rand01(rng);
-                    st.tailLen = 0.35 + 0.45 * rand01(rng);
-                }
-            }
-
-            QColor bgColor = scaleBrightness(QColor(2, 14, 5), brightness);
-            QColor trailGreen = scaleBrightness(QColor(0, 255, 85), brightness);
-            QColor headWhite = scaleBrightness(QColor(210, 255, 228), brightness);
-
-            QMap<int, QColor> keyColorMap;
-            for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
-                const auto &kp = keyPositions[i];
-                double bestIntensity = 0.0;
-                double bestDistBelowHead = 10.0;
-
-                for (const auto &st : rainStreams) {
-                    double dx = std::abs(kp.x - st.x);
-                    if (dx > 0.044) continue;
-                    double deltaY = st.y - kp.y;
-                    if (deltaY >= -0.05 && deltaY <= st.tailLen) {
-                        double horizWeight = 1.0 - (dx / 0.044) * 0.35;
-                        double longitudinal = (deltaY < 0.0)
-                            ? (1.0 + deltaY / 0.05)
-                            : std::exp(-3.2 * (deltaY / st.tailLen));
-                        double inten = horizWeight * longitudinal;
-                        if (inten > bestIntensity) {
-                            bestIntensity = inten;
-                            bestDistBelowHead = std::max(0.0, deltaY);
-                        }
-                    }
-                }
-
-                QColor c = linearLerp(bgColor, trailGreen, bestIntensity);
-                if (bestIntensity > 0.68 && bestDistBelowHead < 0.14) {
-                    c = linearLerp(c, headWhite, (bestIntensity - 0.68) / 0.32);
-                }
-                keyColorMap.insert(KLC::ALL_KEYS[i].msi, c);
-            }
-            m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, bgColor));
             msleep(16);
         } else if (mode == KeyboardLightingMode::Aurora) {
             QMap<int, QColor> keyColorMap;
             for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
                 const auto &kp = keyPositions[i];
-                double w = std::sin(kp.x * 5.0 + animTime * 0.8 + std::sin(kp.y * 3.0 - animTime * 0.5));
-                double ribbon = 0.5 + 0.5 * std::sin(kp.y * 4.2 + kp.x * 2.5 - animTime * 1.1 + w * 1.4);
-                double colorPos = 0.5 + 0.5 * std::sin(kp.x * 3.0 - animTime * 0.4 + kp.y * 1.6);
+                double w = std::sin(kp.x * 5.4 + animTime * 0.8 + std::sin(kp.y * 3.1 - animTime * 0.5));
+                double ribbon = 0.5 + 0.5 * std::sin(kp.y * 4.3 + kp.x * 2.6 - animTime * 1.1 + w * 1.4);
+                double colorPos = 0.5 + 0.5 * std::sin(kp.x * 3.1 - animTime * 0.4 + kp.y * 1.7);
                 QColor base = auroraRamp(colorPos * 0.85 + ribbon * 0.25);
                 double lum = 0.30 + 0.70 * ribbon;
                 QColor scaled(
@@ -633,35 +528,6 @@ void KlcWorker::run() {
             }
             m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, scaleBrightness(QColor(8, 22, 48), brightness)));
             msleep(18);
-        } else if (mode == KeyboardLightingMode::Starlight) {
-            double spawnRate = 11.0 * speedRate;
-            starSpawnAccum += dtSec * spawnRate;
-            while (starSpawnAccum >= 1.0) {
-                starSpawnAccum -= 1.0;
-                size_t idx = randKeyIdx(rng);
-                starEnergy[idx] = 0.85 + 0.15 * rand01(rng);
-                starHue[idx] = rand01(rng);
-            }
-
-            double decay = std::exp(-2.1 * speedRate * dtSec);
-            double bgHue = wrap01(animTime * 0.03);
-            QColor bgNebula = scaleBrightness(QColor::fromHsvF(bgHue, 0.85, 0.14), brightness);
-            QColor hotWhite = scaleBrightness(QColor(255, 255, 255), brightness);
-
-            QMap<int, QColor> keyColorMap;
-            for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
-                starEnergy[i] *= decay;
-                if (starEnergy[i] < 0.01) starEnergy[i] = 0.0;
-
-                QColor starCol = scaleBrightness(QColor::fromHsvF(starHue[i], 0.90, 1.0), brightness);
-                QColor c = gammaLerp(bgNebula, starCol, starEnergy[i]);
-                if (starEnergy[i] > 0.78) {
-                    c = gammaLerp(c, hotWhite, (starEnergy[i] - 0.78) / 0.22 * 0.65);
-                }
-                keyColorMap.insert(KLC::ALL_KEYS[i].msi, c);
-            }
-            m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, bgNebula));
-            msleep(16);
         }
     }
 

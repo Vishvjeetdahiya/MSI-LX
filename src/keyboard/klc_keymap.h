@@ -26,7 +26,9 @@ struct KeyInfo {
     int evdev;
 };
 
+// Exact 83-key hardware table matching MSI Stealth-14-AI-Studio-A1VFG (R0-R5)
 inline const std::vector<KeyInfo> ALL_KEYS = {
+    // Row 0 (16 keys)
     {"esc",        41,  REGION_ALPHANUM,  1},
     {"f1",         58,  REGION_ALPHANUM,  59},
     {"f2",         59,  REGION_ALPHANUM,  60},
@@ -40,15 +42,12 @@ inline const std::vector<KeyInfo> ALL_KEYS = {
     {"f10",        67,  REGION_NUMPAD,    68},
     {"f11",        68,  REGION_NUMPAD,    87},
     {"f12",        69,  REGION_NUMPAD,    88},
-
-    {"prtsc",      70,  REGION_NUMPAD,    99},
-    {"scrlk",      71,  REGION_NUMPAD,    70},
+    {"prtscr",     70,  REGION_NUMPAD,    99},
     {"del",        76,  REGION_NUMPAD,    111},
-    {"pgup",       75,  REGION_NUMPAD,    104},
-    {"pgdn",       78,  REGION_NUMPAD,    109},
     {"power",      102, REGION_NUMPAD,    116},
 
-    {"grave",      53,  REGION_MODIFIERS, 41},
+    // Row 1 (14 keys)
+    {"backtick",   53,  REGION_MODIFIERS, 41},
     {"1",          30,  REGION_ALPHANUM,  2},
     {"2",          31,  REGION_ALPHANUM,  3},
     {"3",          32,  REGION_ALPHANUM,  4},
@@ -63,6 +62,7 @@ inline const std::vector<KeyInfo> ALL_KEYS = {
     {"equal",      46,  REGION_ALPHANUM,  13},
     {"backspace",  42,  REGION_MODIFIERS, 14},
 
+    // Row 2 (14 keys)
     {"tab",        43,  REGION_MODIFIERS, 15},
     {"q",          20,  REGION_ALPHANUM,  16},
     {"w",          26,  REGION_ALPHANUM,  17},
@@ -78,7 +78,8 @@ inline const std::vector<KeyInfo> ALL_KEYS = {
     {"rbracket",   48,  REGION_ENTER,     27},
     {"backslash",  49,  REGION_ENTER,     43},
 
-    {"caps",       57,  REGION_MODIFIERS, 58},
+    // Row 3 (13 keys)
+    {"caps_lock",  57,  REGION_MODIFIERS, 58},
     {"a",          4,   REGION_ALPHANUM,  30},
     {"s",          22,  REGION_ALPHANUM,  31},
     {"d",          7,   REGION_ALPHANUM,  32},
@@ -92,33 +93,35 @@ inline const std::vector<KeyInfo> ALL_KEYS = {
     {"apostrophe", 52,  REGION_ENTER,     40},
     {"enter",      40,  REGION_ENTER,     28},
 
-    {"lshift",     225, REGION_MODIFIERS, 42},
-    {"z",          29,  REGION_ALPHANUM,  44},
-    {"x",          27,  REGION_ALPHANUM,  45},
-    {"c",          6,   REGION_ALPHANUM,  46},
-    {"v",          25,  REGION_ALPHANUM,  47},
-    {"b",          5,   REGION_ALPHANUM,  48},
-    {"n",          17,  REGION_ALPHANUM,  49},
-    {"m",          16,  REGION_ALPHANUM,  50},
-    {"comma",      54,  REGION_MODIFIERS, 51},
-    {"period",     55,  REGION_MODIFIERS, 52},
-    {"slash",      56,  REGION_MODIFIERS, 53},
-    {"rshift",     229, REGION_MODIFIERS, 54},
+    // Row 4 (12 keys)
+    {"left_shift",  225, REGION_MODIFIERS, 42},
+    {"z",           29,  REGION_ALPHANUM,  44},
+    {"x",           27,  REGION_ALPHANUM,  45},
+    {"c",           6,   REGION_ALPHANUM,  46},
+    {"v",           25,  REGION_ALPHANUM,  47},
+    {"b",           5,   REGION_ALPHANUM,  48},
+    {"n",           17,  REGION_ALPHANUM,  49},
+    {"m",           16,  REGION_ALPHANUM,  50},
+    {"comma",       54,  REGION_MODIFIERS, 51},
+    {"period",      55,  REGION_MODIFIERS, 52},
+    {"slash",       56,  REGION_MODIFIERS, 53},
+    {"right_shift", 229, REGION_MODIFIERS, 54},
 
-    {"lctrl",      224, REGION_MODIFIERS, 29},
-    {"lwin",       227, REGION_MODIFIERS, 125},
-    {"lalt",       226, REGION_MODIFIERS, 56},
-    {"space",      44,  REGION_MODIFIERS, 57},
-    {"ralt",       230, REGION_MODIFIERS, 100},
-    {"fn",         240, REGION_MODIFIERS, 464},
-    {"rctrl",      228, REGION_MODIFIERS, 97},
-    {"copilot",    228, REGION_MODIFIERS, 193},
-    {"102nd",      100, REGION_ALPHANUM,  86},
-
-    {"up",         82,  REGION_NUMPAD,    103},
-    {"down",       81,  REGION_NUMPAD,    108},
-    {"left",       80,  REGION_NUMPAD,    105},
-    {"right",      79,  REGION_NUMPAD,    106}
+    // Row 5 (14 keys: bottom modifiers + 2x3 arrow cluster)
+    {"ctrl",        224, REGION_MODIFIERS, 29},
+    {"fn",          240, REGION_MODIFIERS, 464},
+    {"windows",     227, REGION_MODIFIERS, 125},
+    {"alt",         226, REGION_MODIFIERS, 56},
+    {"spacebar",    44,  REGION_MODIFIERS, 57},
+    {"altgr",       230, REGION_MODIFIERS, 100},
+    {"backslash_2", 100, REGION_ENTER,     86},
+    {"copilot",     228, REGION_MODIFIERS, 193},
+    {"pgup",        75,  REGION_NUMPAD,    104},
+    {"up_arrow",    82,  REGION_NUMPAD,    103},
+    {"pgdn",        78,  REGION_NUMPAD,    109},
+    {"left_arrow",  80,  REGION_NUMPAD,    105},
+    {"down_arrow",  81,  REGION_NUMPAD,    108},
+    {"right_arrow", 79,  REGION_NUMPAD,    106}
 };
 
 inline const std::vector<int> REGION_CODES_ALPHANUM = {

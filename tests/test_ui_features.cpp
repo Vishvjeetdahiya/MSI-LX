@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "keyboard/klc_controller.h"
 #include "keyboard/perkeystudiodialog.h"
 #include "statusdialog.h"
 #include "thememanager.h"
@@ -574,33 +575,60 @@ void PerKeyLayoutTest::cleanup() {
 
 void PerKeyLayoutTest::builtInPresetsContainExpectedLaptopLayouts() {
     const QList<KeyboardLayoutPreset> presets = KeyboardLayoutStore::loadAllPresets();
-    QVERIFY(presets.size() >= 3);
+    QCOMPARE(KeyboardLayoutStore::builtInPresetNames(),
+             QStringList({QStringLiteral("MSI Stealth-14-AI-Studio-A1VFG")}));
+    QCOMPARE(KeyboardLayoutStore::defaultPresetName(),
+             QStringLiteral("MSI Stealth-14-AI-Studio-A1VFG"));
+    QCOMPARE(presets.size(), 1);
+    QCOMPARE(presets.first().name, QStringLiteral("MSI Stealth-14-AI-Studio-A1VFG"));
 
-    const KeyboardLayoutPreset full = KeyboardLayoutStore::builtInPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"));
-    bool hasNumLock = false;
-    bool hasHome = false;
-    bool hasTallPlus = false;
-    for (const auto &k : full.keys) {
-        if (k.msiCode == 83) hasNumLock = true;
-        if (k.msiCode == 74) hasHome = true;
-        if (k.msiCode == 87 && qFuzzyCompare(k.unitHeight, 2.0)) hasTallPlus = true;
+    // Verify Per-Key Studio kept only the 7 desired color modes and removed the unwanted ones
+    const QStringList modes = KeyboardLayoutStore::builtInColorModeNames();
+    QCOMPARE(modes, QStringList({
+        QStringLiteral("Default Violet"),
+        QStringLiteral("Fire & Magma"),
+        QStringLiteral("Rainbow Wave"),
+        QStringLiteral("Sunset Horizon Gradient"),
+        QStringLiteral("Ocean Abyss Gradient"),
+        QStringLiteral("Pastel Candy Dream"),
+        QStringLiteral("Interstellar Cosmic Wave")
+    }));
+    const QStringList removedModes = {
+        QStringLiteral("Alternating Red & Blue"),
+        QStringLiteral("Red Border - Blue Core"),
+        QStringLiteral("Blue Border - Red Core"),
+        QStringLiteral("Dual Wave: Red & Blue"),
+        QStringLiteral("Crossfire: Red & Blue"),
+        QStringLiteral("Neon Cyberpunk Sunset"),
+        QStringLiteral("Emerald & Gold Luxury"),
+        QStringLiteral("Midnight Purple & Cyan"),
+        QStringLiteral("Tokyo Drift Neon"),
+        QStringLiteral("Vampire Blood & Obsidian"),
+        QStringLiteral("Solar Flare & Amber"),
+        QStringLiteral("Matrix Code Reloaded")
+    };
+    for (const QString &gone : removedModes) {
+        QVERIFY(!modes.contains(gone));
     }
-    QVERIFY(hasNumLock);
-    QVERIFY(hasHome);
-    QVERIFY(hasTallPlus);
 
-    const KeyboardLayoutPreset iso = KeyboardLayoutStore::builtInPreset(QStringLiteral("MSI ISO Compact (102nd)"));
-    bool hasIso102 = false;
-    for (const auto &k : iso.keys) {
-        if (k.msiCode == 100) hasIso102 = true;
+    // Verify Effect Modes enum matches the 8 remaining modes (PlasmaSwirl/MatrixRain/Starlight removed)
+    QCOMPARE(static_cast<int>(KeyboardLightingMode::Aurora), 6);
+    QCOMPARE(static_cast<int>(KeyboardLightingMode::Off), 7);
+
+    // Verify Zoom +/-/100% buttons were removed from PerKeyStudioDialog
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    for (const QPushButton *btn : studio.findChildren<QPushButton *>()) {
+        QVERIFY(btn->text() != QStringLiteral("-"));
+        QVERIFY(btn->text() != QStringLiteral("+"));
+        QVERIFY(btn->text() != QStringLiteral("100%"));
     }
-    QVERIFY(hasIso102);
 }
 
 void PerKeyLayoutTest::finalLayoutPresetMatchesExactPhysicalSpecification() {
-    QVERIFY(KeyboardLayoutStore::builtInPresetNames().contains(QStringLiteral("final")));
-    const KeyboardLayoutPreset finalPreset = KeyboardLayoutStore::builtInPreset(QStringLiteral("final"));
-    QCOMPARE(finalPreset.name, QStringLiteral("final"));
+    const QString presetName = QStringLiteral("MSI Stealth-14-AI-Studio-A1VFG");
+    QVERIFY(KeyboardLayoutStore::builtInPresetNames().contains(presetName));
+    const KeyboardLayoutPreset finalPreset = KeyboardLayoutStore::builtInPreset(presetName);
+    QCOMPARE(finalPreset.name, presetName);
     QCOMPARE(finalPreset.keys.size(), 83);
 
     int rowCounts[6] = {0, 0, 0, 0, 0, 0};
@@ -634,7 +662,16 @@ void PerKeyLayoutTest::finalLayoutPresetMatchesExactPhysicalSpecification() {
     QCOMPARE(ledIds, QStringList({"esc", "f5", "power", "caps_lock"}));
     QCOMPARE(homingIds, QStringList({"w", "f", "j"}));
 
-    // Verify JSON round-trip preserves final preset metadata
+    // Verify all 7 remaining color modes resolve cleanly for every hardware key on MSI Stealth-14-AI-Studio-A1VFG
+    for (const QString &mode : KeyboardLayoutStore::builtInColorModeNames()) {
+        const QMap<int, QColor> map = KeyboardLayoutStore::resolveColorMode(mode, finalPreset.keys);
+        QCOMPARE(map.size(), 83);
+        for (const QColor &c : map) {
+            QVERIFY(c.isValid());
+        }
+    }
+
+    // Verify JSON round-trip preserves preset metadata
     QString err;
     KeyboardLayoutPreset roundTripped;
     QVERIFY(KeyboardLayoutStore::presetFromJson(KeyboardLayoutStore::presetToJson(finalPreset), roundTripped, &err));
@@ -642,7 +679,7 @@ void PerKeyLayoutTest::finalLayoutPresetMatchesExactPhysicalSpecification() {
 
     // Load into studio UI cleanly and inspect bottom arrow cluster
     PerKeyStudioDialog studio(nullptr, nullptr);
-    QVERIFY(studio.selectLayoutPreset(QStringLiteral("final"), false));
+    QVERIFY(studio.selectLayoutPreset(presetName, false));
     KeyboardCanvasWidget *canvas = studio.keyboardCanvas();
     QCOMPARE(canvas->allKeys().size(), 83);
     QVERIFY(canvas->findKeyById(QStringLiteral("spacebar")) != nullptr);
@@ -748,7 +785,7 @@ void PerKeyLayoutTest::dragKeyInEditModeMovesPositionWithSnap() {
 }
 
 void PerKeyLayoutTest::jsonExportImportRoundTrip() {
-    KeyboardLayoutPreset src = KeyboardLayoutStore::builtInPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"));
+    KeyboardLayoutPreset src = KeyboardLayoutStore::builtInPreset(KeyboardLayoutStore::defaultPresetName());
     src.name = QStringLiteral("Portable MSI Generalized Preset");
     src.isBuiltIn = false;
     src.snapGrid = 0.01;
@@ -804,9 +841,9 @@ void PerKeyLayoutTest::keyEditorPrioritizesMissingKeysAndFullSizeColorModesAdapt
     QCOMPARE(chosen.y, 2.0);
     QVERIFY((chosen.groupFlags & GroupNumpad) != 0);
 
-    // Switch to full-size layout preset and verify color mode adaptation covers added Numpad keys
-    QVERIFY(studio.selectLayoutPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"), false));
-    auto *modeCombo = studio.findChild<QComboBox *>();
+    // Switch to Rainbow Wave and add a custom key to verify adaptation + zero stale child widgets
+    QVERIFY(studio.addKeyToLayout(chosen));
+    auto *modeCombo = studio.colorModeCombo();
     QVERIFY(modeCombo != nullptr);
     const int rainbowIdx = modeCombo->findText(QStringLiteral("Rainbow Wave"));
     QVERIFY(rainbowIdx >= 0);
@@ -817,7 +854,7 @@ void PerKeyLayoutTest::keyEditorPrioritizesMissingKeysAndFullSizeColorModesAdapt
     QVERIFY(kpPlusBtn->isBorderKey());
     QVERIFY(kpPlusBtn->color().isValid());
 
-    // Switching presets must leave zero stale ghost KeyCapButton children in canvas
+    // Reloading presets must leave zero stale ghost KeyCapButton children in canvas
     QCOMPARE(studio.keyboardCanvas()->findChildren<KeyCapButton *>().size(),
              studio.keyboardCanvas()->layoutKeys().size());
     QVERIFY(studio.selectLayoutPreset(KeyboardLayoutStore::defaultPresetName(), false));
@@ -931,13 +968,13 @@ void PerKeyLayoutTest::widthAndHeightShareEqualSquareUnit() {
     QVERIFY(sq2Btn != nullptr);
     QCOMPARE(sq2Btn->width(), sq2Btn->height());
 
-    // Even in Full Size + Edit mode, 1:1 square unit invariant holds
+    // Even in Edit mode on the Stealth preset, 1:1 square unit invariant holds
     studio.setEditLayoutMode(true);
-    QVERIFY(studio.selectLayoutPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"), false));
+    QVERIFY(studio.selectLayoutPreset(KeyboardLayoutStore::defaultPresetName(), false));
     QApplication::processEvents();
-    KeyCapButton *kp7 = canvas->findKey(95);
-    QVERIFY(kp7 != nullptr);
-    QCOMPARE(kp7->width(), kp7->height());
+    KeyCapButton *sqEdit = canvas->findKeyById(QStringLiteral("q"));
+    QVERIFY(sqEdit != nullptr);
+    QCOMPARE(sqEdit->width(), sqEdit->height());
 }
 
 void PerKeyLayoutTest::uniformGapSeparatesAdjacentKeysEqually() {

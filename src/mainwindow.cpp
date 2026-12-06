@@ -1180,7 +1180,8 @@ void MainWindow::on_keyboardApplyButton_clicked() {
 }
 
 void MainWindow::on_keyboardTurnOffButton_clicked() {
-    const int offIdx = ui->keyboardModeComboBox->findData(QStringLiteral("effect:10"));
+    const int offIdx = ui->keyboardModeComboBox->findData(
+        QString("effect:%1").arg(static_cast<int>(KeyboardLightingMode::Off)));
     if (offIdx >= 0) {
         ui->keyboardModeComboBox->setCurrentIndex(offIdx);
     }
