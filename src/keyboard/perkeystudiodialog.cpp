@@ -2507,8 +2507,4 @@ void PerKeyStudioDialog::onApplyFirmwareClicked() {
     saveCurrentProfileToSettings(modeName, isCustom, true);
 
     m_statusLabel->setText(tr("Applied '%1' to keyboard firmware & Effect Modes (0% CPU).").arg(modeName));
-    QMessageBox::information(this, tr("Firmware Saved"),
-                             tr("Your per-key RGB configuration ('%1') has been written directly to the keyboard controller firmware "
-                                "and set as the active Effect Mode!\n\n"
-                                "It will persist with 0% CPU usage across reboots.").arg(modeName));
 }
