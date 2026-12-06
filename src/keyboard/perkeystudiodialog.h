@@ -21,6 +21,7 @@
 #include <QSpinBox>
 #include <QString>
 #include <QVector>
+#include <QWheelEvent>
 #include <QWidget>
 
 class KlcController;
@@ -50,6 +51,9 @@ public:
     bool isBorderKey() const { return m_isBorder; }
     void setBorderKey(bool border) { m_isBorder = border; }
 
+    bool isHovered() const { return m_hovered; }
+    void setUnitPixels(double unitPx);
+
     QColor color() const { return m_color; }
     void setColor(const QColor &color);
 
@@ -71,6 +75,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
     void enterEvent(QEnterEvent *event) override;
     void leaveEvent(QEvent *event) override;
@@ -84,6 +89,7 @@ private:
     bool m_hovered = false;
     bool m_editMode = false;
     bool m_isBorder = false;
+    double m_unitPx = 46.0;
 };
 
 class KeyboardCanvasWidget : public QWidget {
@@ -111,9 +117,18 @@ public:
     void setSnapStep(double step);
     double snapStep() const { return m_snapStep; }
 
+    double keyGap() const { return m_keyGap; }
+    void setKeyGap(double gapUnits);
+
+    double zoomFactor() const { return m_zoomFactor; }
+    void setZoomFactor(double factor);
+    void resetZoom() { setZoomFactor(1.0); }
+
     double maxLogicalRight() const { return m_maxLogicalRight; }
     double maxLogicalBottom() const { return m_maxLogicalBottom; }
     double unitPixels() const { return m_unitPx; }
+    double originX() const { return m_originX; }
+    double originY() const { return m_originY; }
 
     QPointF suggestNextKeyPosition() const;
     QSize minimumSizeHint() const override;
@@ -128,6 +143,8 @@ signals:
     void removeKeyRequested(KeyCapButton *key);
     void duplicateKeyRequested(KeyCapButton *key);
     void addKeyAtRequested(double x, double y);
+    void zoomChanged(double factor);
+    void wheelZoomRequested(int deltaY, const QPoint &canvasPos);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -135,6 +152,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
 
 private slots:
@@ -151,6 +169,7 @@ private:
     };
 
     KeyCapButton *createKeyWidget(const KeyDefinition &def, const QColor &color);
+    double baseFitUnitPixels() const;
     void recomputeLayoutMetrics();
     void repositionKeyWidgets();
     double snapValue(double val, bool fineOverride) const;
@@ -160,7 +179,9 @@ private:
     bool m_isPaintDragging = false;
     bool m_editMode = false;
     bool m_snapEnabled = true;
-    double m_snapStep = 0.25;
+    double m_snapStep = 0.05;
+    double m_keyGap = 0.10;
+    double m_zoomFactor = 1.0;
 
     double m_maxLogicalRight = 15.0;
     double m_maxLogicalBottom = 6.0;
@@ -266,6 +287,12 @@ private slots:
     void onRemoveSpecificKey(KeyCapButton *key);
     void onResetLayoutClicked();
     void onSnapToggled(bool enabled);
+    void onSnapStepComboChanged(int index);
+    void onKeyGapSpinChanged(double value);
+    void onZoomInClicked();
+    void onZoomOutClicked();
+    void onZoomResetClicked();
+    void onCanvasZoomChanged(double factor);
     void onActiveKeyChanged(KeyCapButton *key);
     void onKeyInspectorSpinChanged();
     void onCanvasLayoutChanged();
@@ -287,6 +314,8 @@ private:
     void syncInspectorFromKey(KeyCapButton *key);
     void setCurrentColor(const QColor &color);
     void setLayoutDirty(bool dirty);
+    void syncSnapStepControls(double step);
+    void applyZoomPreservingViewport(double newZoom, const QPointF &viewportAnchor);
     KeyCapButton *primaryEditableKey() const;
     void openKeyEditorForNewKey(double x, double y);
     void openKeyEditorForKey(KeyCapButton *key);
@@ -316,6 +345,11 @@ private:
     QPushButton *m_removeKeyBtn = nullptr;
     QPushButton *m_resetLayoutBtn = nullptr;
     QCheckBox *m_snapGridCheck = nullptr;
+    QComboBox *m_snapStepCombo = nullptr;
+    QDoubleSpinBox *m_keyGapSpin = nullptr;
+    QPushButton *m_zoomOutBtn = nullptr;
+    QPushButton *m_zoomResetBtn = nullptr;
+    QPushButton *m_zoomInBtn = nullptr;
     QLabel *m_inspectorKeyLabel = nullptr;
     QSpinBox *m_inspectorMsiSpin = nullptr;
     QDoubleSpinBox *m_posXSpin = nullptr;

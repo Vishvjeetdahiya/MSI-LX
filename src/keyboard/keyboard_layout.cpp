@@ -211,7 +211,8 @@ KeyboardLayoutPreset makeDefault14Preset() {
     KeyboardLayoutPreset preset;
     preset.name = kDefaultPresetName;
     preset.isBuiltIn = true;
-    preset.snapGrid = 0.25;
+    preset.snapGrid = 0.05;
+    preset.keyGap = 0.10;
 
     appendRowSpan(preset.keys, 0, 0.0, 15.0, {
         makeKey("esc", "ESC", 41, 0, 0, 1.0, 1.0, GroupFunction, 0, 0),
@@ -257,7 +258,8 @@ KeyboardLayoutPreset makeFullSizePreset() {
     KeyboardLayoutPreset preset;
     preset.name = kFullSizePresetName;
     preset.isBuiltIn = true;
-    preset.snapGrid = 0.25;
+    preset.snapGrid = 0.05;
+    preset.keyGap = 0.10;
 
     appendRowSpan(preset.keys, 0, 0.0, 15.0, {
         makeKey("esc", "ESC", 41, 0, 0, 1.0, 1.0, GroupFunction, 0, 0),
@@ -640,6 +642,7 @@ QJsonObject KeyboardLayoutStore::presetToJson(const KeyboardLayoutPreset &preset
     root.insert("version", 1);
     root.insert("name", preset.name);
     root.insert("snapGrid", preset.snapGrid);
+    root.insert("keyGap", preset.keyGap);
 
     QJsonArray arr;
     for (const auto &k : preset.keys) {
@@ -669,7 +672,8 @@ bool KeyboardLayoutStore::presetFromJson(const QJsonObject &obj, KeyboardLayoutP
     KeyboardLayoutPreset parsed;
     parsed.name = obj.value("name").toString().trimmed();
     parsed.isBuiltIn = false;
-    parsed.snapGrid = std::clamp(obj.value("snapGrid").toDouble(0.25), 0.05, 1.0);
+    parsed.snapGrid = std::clamp(obj.value("snapGrid").toDouble(0.05), 0.01, 1.0);
+    parsed.keyGap = std::clamp(obj.value("keyGap").toDouble(0.10), 0.0, 0.50);
 
     const QJsonArray arr = obj.value("keys").toArray();
     for (const QJsonValue &val : arr) {

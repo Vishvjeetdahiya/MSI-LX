@@ -17,9 +17,11 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPen>
+#include <QScrollBar>
 #include <QSet>
 #include <QSettings>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
 
@@ -27,9 +29,12 @@ namespace {
 
 constexpr double kPadX = 14.0;
 constexpr double kPadY = 14.0;
-constexpr double kGapPx = 4.0;
+constexpr double kEditPadX = 24.0;
+constexpr double kEditPadY = 22.0;
 constexpr double kMinUnit = 42.0;
-constexpr double kFineSnapStep = 0.05;
+constexpr double kFineSnapStep = 0.01;
+constexpr double kMinZoom = 0.40;
+constexpr double kMaxZoom = 4.00;
 
 double clampNonNeg(double v) {
     return std::max(0.0, v);
@@ -108,9 +113,16 @@ void KeyCapButton::setEditMode(bool enabled) {
     }
 }
 
+void KeyCapButton::setUnitPixels(double unitPx) {
+    if (!qFuzzyCompare(m_unitPx, unitPx)) {
+        m_unitPx = unitPx;
+        update();
+    }
+}
+
 void KeyCapButton::refreshTooltip() {
     if (m_editMode) {
-        setToolTip(tr("%1 (MSI: %2)\nX: %3u, Y: %4u | Size: %5u x %6u\nDrag to move (Shift = fine) | Right-click for options")
+        setToolTip(tr("%1 (MSI: %2)\nX: %3u, Y: %4u | Size: %5u x %6u\nDrag to move (Shift = 0.01u fine) | Ctrl+Wheel = Zoom | Right-click for options")
                        .arg(m_def.label)
                        .arg(m_def.msiCode)
                        .arg(QString::number(m_def.x, 'f', 2))
@@ -168,6 +180,14 @@ void KeyCapButton::mouseReleaseEvent(QMouseEvent *event) {
     QWidget::mouseReleaseEvent(event);
 }
 
+void KeyCapButton::wheelEvent(QWheelEvent *event) {
+    if (event->modifiers() & Qt::ControlModifier) {
+        event->ignore();
+        return;
+    }
+    QWidget::wheelEvent(event);
+}
+
 void KeyCapButton::contextMenuEvent(QContextMenuEvent *event) {
     if (m_editMode) {
         emit contextMenuRequested(this, event->globalPos());
@@ -187,8 +207,13 @@ void KeyCapButton::paintEvent(QPaintEvent *event) {
         return;
     }
 
-    const QRectF r = rect().adjusted(1, 1, -1, -1);
-    const qreal radius = std::min(5.0, std::min(r.width(), r.height()) * 0.25);
+    const qreal vScale = std::max(0.35, m_unitPx / 46.0);
+    const qreal borderW = m_selected ? std::clamp(2.0 * vScale, 1.2, 4.5)
+                                     : (m_hovered ? std::clamp(1.2 * vScale, 1.0, 3.0)
+                                                  : std::clamp(1.0 * vScale, 0.9, 2.5));
+    const qreal margin = std::clamp(borderW * 0.5 + 0.5, 0.8, 3.5);
+    const QRectF r = QRectF(rect()).adjusted(margin, margin, -margin, -margin);
+    const qreal radius = std::min(5.0 * vScale, std::min(r.width(), r.height()) * 0.24);
 
     QColor bgColor;
     if (m_selected) {
@@ -205,7 +230,8 @@ void KeyCapButton::paintEvent(QPaintEvent *event) {
 
     if (m_color.isValid() && (m_color.red() > 10 || m_color.green() > 10 || m_color.blue() > 10)) {
         const QColor glowColor(m_color.red(), m_color.green(), m_color.blue(), m_selected ? 75 : 42);
-        QLinearGradient glowGrad(0, r.bottom() - std::min(20.0, r.height()), 0, r.bottom());
+        const qreal glowSpan = std::min(20.0 * vScale, r.height() * 0.68);
+        QLinearGradient glowGrad(0, r.bottom() - glowSpan, 0, r.bottom());
         glowGrad.setColorAt(0.0, QColor(m_color.red(), m_color.green(), m_color.blue(), 0));
         glowGrad.setColorAt(1.0, glowColor);
         p.setBrush(glowGrad);
@@ -213,40 +239,45 @@ void KeyCapButton::paintEvent(QPaintEvent *event) {
     }
 
     if (m_selected) {
-        p.setPen(QPen(m_editMode ? QColor(59, 130, 246) : QColor(255, 255, 255), 2.0));
+        p.setPen(QPen(m_editMode ? QColor(59, 130, 246) : QColor(255, 255, 255), borderW));
     } else if (m_hovered) {
-        p.setPen(QPen(QColor(150, 158, 172), 1.2));
+        p.setPen(QPen(QColor(150, 158, 172), borderW));
     } else if (m_editMode) {
-        p.setPen(QPen(QColor(96, 165, 250, 150), 1.0, Qt::DashLine));
+        p.setPen(QPen(QColor(96, 165, 250, 150), borderW, Qt::DashLine));
     } else {
-        p.setPen(QPen(QColor(62, 67, 78), 1.0));
+        p.setPen(QPen(QColor(62, 67, 78), borderW));
     }
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r, radius, radius);
 
-    const qreal barH = std::clamp(r.height() * 0.14, 1.5, 3.0);
-    const QRectF textRect = r.adjusted(3, 1, -3, -(barH + 4));
-    if (textRect.height() >= 9.0 && textRect.width() >= 6.0) {
+    const qreal barH = std::clamp(r.height() * 0.14, 1.5, 3.2 * vScale);
+    const qreal padH = std::min(3.0 * vScale, r.width() * 0.12);
+    const qreal padTop = std::min(1.5 * vScale, r.height() * 0.08);
+    const qreal padBot = barH + std::clamp(4.0 * vScale, 2.0, 12.0);
+    const QRectF textRect = r.adjusted(padH, padTop, -padH, -padBot);
+    if (textRect.height() >= 6.0 && textRect.width() >= 4.0) {
         QFont f = p.font();
         f.setBold(true);
-        qreal pt = 9.0;
-        while (pt > 5.5) {
+        qreal pt = std::clamp(9.0 * vScale, 4.5, 42.0);
+        const qreal minPt = std::min(4.0, pt);
+        while (pt > minPt) {
             f.setPointSizeF(pt);
             const QFontMetricsF fm(f);
             if (fm.horizontalAdvance(m_def.label) <= textRect.width() &&
                 fm.height() <= textRect.height()) {
                 break;
             }
-            pt -= 0.5;
+            pt -= std::max(0.4, pt * 0.08);
         }
-        f.setPointSizeF(pt);
+        f.setPointSizeF(std::max(minPt, pt));
         p.setFont(f);
         p.setPen(QColor(248, 250, 252));
         p.drawText(textRect, Qt::AlignCenter, m_def.label);
     }
 
-    const qreal barInsetX = std::min(5.0, r.width() * 0.2);
-    const QRectF ledBar(r.left() + barInsetX, r.bottom() - barH - 2.0,
+    const qreal barInsetX = std::min(5.0 * vScale, r.width() * 0.2);
+    const qreal barBotMargin = std::clamp(2.0 * vScale, 1.0, 6.0);
+    const QRectF ledBar(r.left() + barInsetX, r.bottom() - barH - barBotMargin,
                         std::max(2.0, r.width() - 2.0 * barInsetX), barH);
     p.setBrush(m_color.isValid() ? m_color : QColor(0, 0, 0));
     p.setPen(Qt::NoPen);
@@ -460,7 +491,55 @@ void KeyboardCanvasWidget::setEditMode(bool enabled) {
 }
 
 void KeyboardCanvasWidget::setSnapStep(double step) {
-    m_snapStep = std::clamp(step, 0.05, 1.0);
+    const double clamped = std::clamp(step, 0.01, 1.0);
+    if (!qFuzzyCompare(m_snapStep, clamped)) {
+        m_snapStep = clamped;
+        update();
+    }
+}
+
+void KeyboardCanvasWidget::setKeyGap(double gapUnits) {
+    const double clamped = std::clamp(gapUnits, 0.0, 0.50);
+    if (!qFuzzyCompare(m_keyGap, clamped)) {
+        m_keyGap = clamped;
+        repositionKeyWidgets();
+        update();
+    }
+}
+
+void KeyboardCanvasWidget::setZoomFactor(double factor) {
+    const double clamped = std::clamp(factor, kMinZoom, kMaxZoom);
+    if (!qFuzzyCompare(m_zoomFactor, clamped)) {
+        m_zoomFactor = clamped;
+        updateGeometry();
+        repositionKeyWidgets();
+        update();
+        emit zoomChanged(m_zoomFactor);
+    }
+}
+
+double KeyboardCanvasWidget::baseFitUnitPixels() const {
+    const double extraW = m_editMode ? 1.0 : 0.0;
+    const double extraH = m_editMode ? 0.5 : 0.0;
+    const double spanW = std::max(1.0, m_maxLogicalRight + extraW);
+    const double spanH = std::max(1.0, m_maxLogicalBottom + extraH);
+    const double padX = m_editMode ? kEditPadX : kPadX;
+    const double padY = m_editMode ? kEditPadY : kPadY;
+
+    double refW = width();
+    double refH = height();
+    if (QWidget *vp = parentWidget()) {
+        if (auto *sa = qobject_cast<QScrollArea *>(vp->parentWidget())) {
+            const QSize maxVp = sa->maximumViewportSize();
+            if (maxVp.isValid() && maxVp.width() > 60 && maxVp.height() > 60) {
+                refW = maxVp.width();
+                refH = maxVp.height();
+            }
+        }
+    }
+    const double availW = std::max(100.0, refW - 2.0 * padX);
+    const double availH = std::max(100.0, refH - 2.0 * padY);
+    return std::max(kMinUnit, std::min(availW / spanW, availH / spanH));
 }
 
 QPointF KeyboardCanvasWidget::suggestNextKeyPosition() const {
@@ -499,26 +578,28 @@ void KeyboardCanvasWidget::repositionKeyWidgets() {
     const double extraH = m_editMode ? 0.5 : 0.0;
     const double spanW = std::max(1.0, m_maxLogicalRight + extraW);
     const double spanH = std::max(1.0, m_maxLogicalBottom + extraH);
+    const double padX = m_editMode ? kEditPadX : kPadX;
+    const double padY = m_editMode ? kEditPadY : kPadY;
 
-    const double availW = std::max(100.0, width() - 2.0 * kPadX);
-    const double availH = std::max(100.0, height() - 2.0 * kPadY);
-
-    // Use a single unified pixel scale so 1.0u length and 1.0u height are identical square units.
-    m_unitPx = std::max(kMinUnit, std::min(availW / spanW, availH / spanH));
+    // Single unified vector scale so 1.0u length, 1.0u height, and key gaps scale identically.
+    m_unitPx = std::max(8.0, baseFitUnitPixels() * m_zoomFactor);
 
     const double usedW = spanW * m_unitPx;
     const double usedH = spanH * m_unitPx;
-    m_originX = std::max(kPadX, (width() - usedW) * 0.5);
-    m_originY = std::max(kPadY, (height() - usedH) * 0.5);
+    m_originX = std::max(padX, (width() - usedW) * 0.5);
+    m_originY = std::max(padY, (height() - usedH) * 0.5);
 
+    const double gapPx = m_keyGap * m_unitPx;
     for (auto *btn : m_keys) {
         const double rawW = btn->unitWidth() * m_unitPx;
         const double rawH = btn->unitHeight() * m_unitPx;
-        const double gap = (std::min(rawW, rawH) > kGapPx + 4.0) ? kGapPx : 0.0;
-        const int x = qRound(m_originX + btn->posX() * m_unitPx + gap * 0.5);
-        const int y = qRound(m_originY + btn->posY() * m_unitPx + gap * 0.5);
-        const int w = std::max(2, qRound(rawW - gap));
-        const int h = std::max(2, qRound(rawH - gap));
+        const double effGapW = std::min(gapPx, std::max(0.0, rawW - 2.0));
+        const double effGapH = std::min(gapPx, std::max(0.0, rawH - 2.0));
+        const int x = qRound(m_originX + btn->posX() * m_unitPx + effGapW * 0.5);
+        const int y = qRound(m_originY + btn->posY() * m_unitPx + effGapH * 0.5);
+        const int w = std::max(2, qRound(rawW - effGapW));
+        const int h = std::max(2, qRound(rawH - effGapH));
+        btn->setUnitPixels(m_unitPx);
         btn->setGeometry(x, y, w, h);
     }
 }
@@ -526,9 +607,19 @@ void KeyboardCanvasWidget::repositionKeyWidgets() {
 QSize KeyboardCanvasWidget::minimumSizeHint() const {
     const double extraW = m_editMode ? 1.0 : 0.0;
     const double extraH = m_editMode ? 0.5 : 0.0;
-    const int w = qCeil((m_maxLogicalRight + extraW) * kMinUnit + 2.0 * kPadX);
-    const int h = qCeil((m_maxLogicalBottom + extraH) * kMinUnit + 2.0 * kPadY);
-    return QSize(std::max(600, w), std::max(280, h));
+    const double spanW = std::max(1.0, m_maxLogicalRight + extraW);
+    const double spanH = std::max(1.0, m_maxLogicalBottom + extraH);
+    const double padX = m_editMode ? kEditPadX : kPadX;
+    const double padY = m_editMode ? kEditPadY : kPadY;
+    const double targetUnit = (m_zoomFactor > 1.0)
+                                  ? baseFitUnitPixels() * m_zoomFactor
+                                  : kMinUnit * m_zoomFactor;
+    const int w = qCeil(spanW * targetUnit + 2.0 * padX);
+    const int h = qCeil(spanH * targetUnit + 2.0 * padY);
+    if (m_zoomFactor > 1.0) {
+        return QSize(w, h);
+    }
+    return QSize(std::max(460, w), std::max(220, h));
 }
 
 QSize KeyboardCanvasWidget::sizeHint() const {
@@ -558,28 +649,96 @@ void KeyboardCanvasWidget::paintEvent(QPaintEvent *event) {
     p.setRenderHint(QPainter::Antialiasing, false);
     const double spanW = m_maxLogicalRight + 1.0;
     const double spanH = m_maxLogicalBottom + 0.5;
-    const int gridRight = std::min(width() - 10, qRound(m_originX + spanW * m_unitPx));
-    const int gridBottom = std::min(height() - 10, qRound(m_originY + spanH * m_unitPx));
+    const double gridLeft = m_originX;
+    const double gridTop = m_originY;
+    const double gridRight = std::min(static_cast<double>(width() - 10), m_originX + spanW * m_unitPx);
+    const double gridBottom = std::min(static_cast<double>(height() - 10), m_originY + spanH * m_unitPx);
 
-    const QPen minorPen(QColor(255, 255, 255, 16), 1.0);
-    const QPen majorPen(QColor(148, 163, 184, 42), 1.0);
-
-    const int maxQuarterX = qCeil(spanW * 4.0);
-    for (int i = 0; i <= maxQuarterX; ++i) {
-        const double ux = i * 0.25;
-        const int px = qRound(m_originX + ux * m_unitPx);
-        if (px > width() - 10) break;
-        p.setPen((i % 4 == 0) ? majorPen : minorPen);
-        p.drawLine(px, qRound(m_originY), px, gridBottom);
+    // Determine finest renderable grid subdivision (>= 4.5 px spacing so hairlines stay distinct)
+    double minorStep = m_snapStep;
+    if (minorStep * m_unitPx < 4.5) {
+        if (m_snapStep < 0.05 && 0.05 * m_unitPx >= 4.5) {
+            minorStep = 0.05;
+        } else if (m_snapStep < 0.10 && 0.10 * m_unitPx >= 4.5) {
+            minorStep = 0.10;
+        } else if (m_snapStep < 0.125 && 0.125 * m_unitPx >= 4.5) {
+            minorStep = 0.125;
+        } else if (0.25 * m_unitPx >= 4.5) {
+            minorStep = 0.25;
+        } else {
+            minorStep = 0.50;
+        }
     }
 
-    const int maxQuarterY = qCeil(spanH * 4.0);
-    for (int i = 0; i <= maxQuarterY; ++i) {
-        const double uy = i * 0.25;
-        const int py = qRound(m_originY + uy * m_unitPx);
-        if (py > height() - 10) break;
-        p.setPen((i % 4 == 0) ? majorPen : minorPen);
-        p.drawLine(qRound(m_originX), py, gridRight, py);
+    const QPen finePen(QColor(255, 255, 255, 13), 1.0);
+    const QPen quarterPen(QColor(148, 163, 184, 28), 1.0);
+    const QPen halfPen(QColor(148, 163, 184, 40), 1.0);
+    const QPen majorPen(QColor(148, 163, 184, 68), 1.0);
+
+    auto drawGridPass = [&](double stepU, const QPen &pen, int skipMultipleOfBase = 0) {
+        p.setPen(pen);
+        const int maxX = qFloor(spanW / stepU + 1e-6);
+        for (int i = 0; i <= maxX; ++i) {
+            if (skipMultipleOfBase > 0 && (i % skipMultipleOfBase == 0)) continue;
+            const double px = m_originX + (i * stepU) * m_unitPx;
+            if (px > gridRight + 0.5 || px > width() - 10) break;
+            p.drawLine(QLineF(px, gridTop, px, gridBottom));
+        }
+        const int maxY = qFloor(spanH / stepU + 1e-6);
+        for (int i = 0; i <= maxY; ++i) {
+            if (skipMultipleOfBase > 0 && (i % skipMultipleOfBase == 0)) continue;
+            const double py = m_originY + (i * stepU) * m_unitPx;
+            if (py > gridBottom + 0.5 || py > height() - 10) break;
+            p.drawLine(QLineF(gridLeft, py, gridRight, py));
+        }
+    };
+
+    // Tier 1: Fine sub-grid lines (matches active snap or sharpest fine multiple)
+    if (minorStep < 0.249) {
+        drawGridPass(minorStep, finePen);
+    }
+    // Tier 2: Quarter-unit (0.25u) landmarks
+    if (0.25 * m_unitPx >= 4.5) {
+        drawGridPass(0.25, quarterPen, 2);
+    }
+    // Tier 3: Half-unit (0.50u) landmarks
+    if (0.50 * m_unitPx >= 4.5) {
+        drawGridPass(0.50, halfPen, 2);
+    }
+    // Tier 4: Full 1.00u major pitch lines
+    drawGridPass(1.0, majorPen);
+
+    // Subtle unit coordinate ruler labels along top & left gutters
+    if (m_unitPx >= 24.0) {
+        QFont rulerFont = p.font();
+        rulerFont.setPointSizeF(7.0);
+        p.setFont(rulerFont);
+        p.setPen(QColor(148, 163, 184, 155));
+        const int maxMajorX = qFloor(spanW + 1e-6);
+        for (int i = 0; i <= maxMajorX; ++i) {
+            const double px = m_originX + i * m_unitPx;
+            if (px > gridRight + 0.5 || px > width() - 14) break;
+            p.drawText(QRectF(px - 10.0, gridTop - 16.0, 20.0, 14.0), Qt::AlignCenter, QString::number(i));
+        }
+        const int maxMajorY = qFloor(spanH + 1e-6);
+        for (int i = 0; i <= maxMajorY; ++i) {
+            const double py = m_originY + i * m_unitPx;
+            if (py > gridBottom + 0.5 || py > height() - 14) break;
+            p.drawText(QRectF(4.0, py - 7.0, gridLeft - 8.0, 14.0), Qt::AlignRight | Qt::AlignVCenter, QString::number(i));
+        }
+    }
+
+    // Highlight selected keys' full logical pitch slot [x..x+w] to show the uniform key gap around the keycap
+    p.setPen(QPen(QColor(56, 189, 248, 130), 1.0, Qt::DotLine));
+    p.setBrush(Qt::NoBrush);
+    for (const auto *btn : m_keys) {
+        if (!btn->isSelected()) continue;
+        const QRectF slotRect(
+            m_originX + btn->posX() * m_unitPx,
+            m_originY + btn->posY() * m_unitPx,
+            btn->unitWidth() * m_unitPx,
+            btn->unitHeight() * m_unitPx);
+        p.drawRect(slotRect);
     }
 }
 
@@ -736,6 +895,18 @@ void KeyboardCanvasWidget::mouseReleaseEvent(QMouseEvent *event) {
     }
 }
 
+void KeyboardCanvasWidget::wheelEvent(QWheelEvent *event) {
+    if (event->modifiers() & Qt::ControlModifier) {
+        const int dy = event->angleDelta().y();
+        if (dy != 0) {
+            emit wheelZoomRequested(dy, event->position().toPoint());
+        }
+        event->accept();
+        return;
+    }
+    QWidget::wheelEvent(event);
+}
+
 void KeyboardCanvasWidget::contextMenuEvent(QContextMenuEvent *event) {
     if (!m_editMode) {
         QWidget::contextMenuEvent(event);
@@ -828,7 +999,7 @@ void KeyEditorDialog::setupUi(const QList<KeyDefinition> &existingKeys, const Ke
     auto *posRow = new QHBoxLayout();
     m_xSpin = new QDoubleSpinBox(this);
     m_xSpin->setRange(0.0, 1000.0);
-    m_xSpin->setSingleStep(0.25);
+    m_xSpin->setSingleStep(0.05);
     m_xSpin->setDecimals(2);
     m_xSpin->setSuffix(tr(" u"));
     m_xSpin->setValue(initialDef.x);
@@ -837,7 +1008,7 @@ void KeyEditorDialog::setupUi(const QList<KeyDefinition> &existingKeys, const Ke
 
     m_ySpin = new QDoubleSpinBox(this);
     m_ySpin->setRange(0.0, 1000.0);
-    m_ySpin->setSingleStep(0.25);
+    m_ySpin->setSingleStep(0.05);
     m_ySpin->setDecimals(2);
     m_ySpin->setSuffix(tr(" u"));
     m_ySpin->setValue(initialDef.y);
@@ -848,7 +1019,7 @@ void KeyEditorDialog::setupUi(const QList<KeyDefinition> &existingKeys, const Ke
     auto *sizeRow = new QHBoxLayout();
     m_wSpin = new QDoubleSpinBox(this);
     m_wSpin->setRange(0.01, 1000.0);
-    m_wSpin->setSingleStep(0.25);
+    m_wSpin->setSingleStep(0.05);
     m_wSpin->setDecimals(2);
     m_wSpin->setSuffix(tr(" u"));
     m_wSpin->setToolTip(tr("Key length in uniform units (1.00 u width = 1.00 u height)"));
@@ -858,7 +1029,7 @@ void KeyEditorDialog::setupUi(const QList<KeyDefinition> &existingKeys, const Ke
 
     m_hSpin = new QDoubleSpinBox(this);
     m_hSpin->setRange(0.01, 1000.0);
-    m_hSpin->setSingleStep(0.25);
+    m_hSpin->setSingleStep(0.05);
     m_hSpin->setDecimals(2);
     m_hSpin->setSuffix(tr(" u"));
     m_hSpin->setToolTip(tr("Key height in uniform units (1.00 u height = 1.00 u length)"));
@@ -1032,6 +1203,32 @@ void PerKeyStudioDialog::setupUi() {
     headerLayout->addWidget(titleLabel);
     headerLayout->addStretch();
 
+    auto *zoomLbl = new QLabel(tr("Zoom:"), this);
+    headerLayout->addWidget(zoomLbl);
+
+    m_zoomOutBtn = makeActionBtn(tr("-"), this);
+    m_zoomOutBtn->setAutoDefault(false);
+    m_zoomOutBtn->setFixedWidth(28);
+    m_zoomOutBtn->setToolTip(tr("Zoom out keyboard view (Ctrl + Mouse Wheel Down)"));
+    connect(m_zoomOutBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onZoomOutClicked);
+    headerLayout->addWidget(m_zoomOutBtn);
+
+    m_zoomResetBtn = makeActionBtn(tr("100%"), this);
+    m_zoomResetBtn->setAutoDefault(false);
+    m_zoomResetBtn->setMinimumWidth(54);
+    m_zoomResetBtn->setToolTip(tr("Reset vector zoom to 100% (Fit)"));
+    connect(m_zoomResetBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onZoomResetClicked);
+    headerLayout->addWidget(m_zoomResetBtn);
+
+    m_zoomInBtn = makeActionBtn(tr("+"), this);
+    m_zoomInBtn->setAutoDefault(false);
+    m_zoomInBtn->setFixedWidth(28);
+    m_zoomInBtn->setToolTip(tr("Zoom in keyboard view vectorially (Ctrl + Mouse Wheel Up)"));
+    connect(m_zoomInBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onZoomInClicked);
+    headerLayout->addWidget(m_zoomInBtn);
+
+    headerLayout->addSpacing(8);
+
     m_editLayoutBtn = makeActionBtn(tr("Edit Key Layout"), this, true);
     m_editLayoutBtn->setCheckable(true);
     m_editLayoutBtn->setToolTip(tr("Add missing keys and drag keys to match your laptop's physical keyboard"));
@@ -1068,6 +1265,14 @@ void PerKeyStudioDialog::setupUi() {
             this, &PerKeyStudioDialog::onRemoveSpecificKey);
     connect(m_keyboardCanvas, &KeyboardCanvasWidget::addKeyAtRequested,
             this, &PerKeyStudioDialog::onAddKeyAt);
+    connect(m_keyboardCanvas, &KeyboardCanvasWidget::zoomChanged,
+            this, &PerKeyStudioDialog::onCanvasZoomChanged);
+    connect(m_keyboardCanvas, &KeyboardCanvasWidget::wheelZoomRequested,
+            this, [this](int deltaY, const QPoint &canvasPos) {
+                const double factor = (deltaY > 0) ? 1.15 : (1.0 / 1.15);
+                const QPoint vpPos = m_keyboardCanvas->mapTo(m_canvasScrollArea->viewport(), canvasPos);
+                applyZoomPreservingViewport(m_keyboardCanvas->zoomFactor() * factor, QPointF(vpPos));
+            });
 
     m_canvasScrollArea->setWidget(m_keyboardCanvas);
     kbLayout->addWidget(m_canvasScrollArea);
@@ -1200,11 +1405,46 @@ void PerKeyStudioDialog::setupLayoutToolbar(QVBoxLayout *rootLayout) {
     connect(m_removeKeyBtn, &QPushButton::clicked, this, &PerKeyStudioDialog::onRemoveSelectedKeysClicked);
     actionsRow->addWidget(m_removeKeyBtn);
 
-    actionsRow->addSpacing(8);
-    m_snapGridCheck = new QCheckBox(tr("Snap 0.25u"), m_layoutEditBar);
+    actionsRow->addSpacing(6);
+    m_snapGridCheck = new QCheckBox(tr("Snap:"), m_layoutEditBar);
     m_snapGridCheck->setChecked(true);
     connect(m_snapGridCheck, &QCheckBox::toggled, this, &PerKeyStudioDialog::onSnapToggled);
     actionsRow->addWidget(m_snapGridCheck);
+
+    m_snapStepCombo = new QComboBox(m_layoutEditBar);
+    m_snapStepCombo->setToolTip(tr("Snap grid & fine background grid step size in unified units (u)"));
+    const struct SnapOpt {
+        const char *label;
+        double step;
+    } snapOpts[] = {
+        {"0.01 u", 0.01},
+        {"0.05 u", 0.05},
+        {"0.10 u", 0.10},
+        {"0.125 u", 0.125},
+        {"0.25 u", 0.25},
+        {"0.50 u", 0.50}
+    };
+    for (const auto &opt : snapOpts) {
+        m_snapStepCombo->addItem(tr(opt.label), opt.step);
+    }
+    m_snapStepCombo->setCurrentIndex(1); // 0.05 u default
+    connect(m_snapStepCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &PerKeyStudioDialog::onSnapStepComboChanged);
+    actionsRow->addWidget(m_snapStepCombo);
+
+    actionsRow->addSpacing(6);
+    actionsRow->addWidget(new QLabel(tr("Gap:"), m_layoutEditBar));
+    m_keyGapSpin = new QDoubleSpinBox(m_layoutEditBar);
+    m_keyGapSpin->setRange(0.0, 0.50);
+    m_keyGapSpin->setSingleStep(0.01);
+    m_keyGapSpin->setDecimals(2);
+    m_keyGapSpin->setSuffix(tr(" u"));
+    m_keyGapSpin->setValue(0.10);
+    m_keyGapSpin->setMinimumWidth(76);
+    m_keyGapSpin->setToolTip(tr("Uniform gap between adjacent keys in unified units (u), scaled vectorially with zoom"));
+    connect(m_keyGapSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+            this, &PerKeyStudioDialog::onKeyGapSpinChanged);
+    actionsRow->addWidget(m_keyGapSpin);
 
     m_resetLayoutBtn = makeActionBtn(tr("Reset Preset"), m_layoutEditBar);
     m_resetLayoutBtn->setToolTip(tr("Revert layout changes back to the saved preset"));
@@ -1212,7 +1452,7 @@ void PerKeyStudioDialog::setupLayoutToolbar(QVBoxLayout *rootLayout) {
     actionsRow->addWidget(m_resetLayoutBtn);
 
     actionsRow->addStretch();
-    auto *hintLbl = new QLabel(tr("Drag keys to move • Shift+Drag = fine • Right-click for menu"), m_layoutEditBar);
+    auto *hintLbl = new QLabel(tr("Shift+Drag = 0.01u • Ctrl+Wheel = Zoom"), m_layoutEditBar);
     actionsRow->addWidget(hintLbl);
     editOuter->addLayout(actionsRow);
 
@@ -1248,19 +1488,19 @@ void PerKeyStudioDialog::setupLayoutToolbar(QVBoxLayout *rootLayout) {
     };
 
     inspectorRow->addWidget(new QLabel(tr("X:"), m_layoutEditBar));
-    m_posXSpin = makeSpin(0.0, 1000.0, 0.25, 0.0);
+    m_posXSpin = makeSpin(0.0, 1000.0, 0.05, 0.0);
     inspectorRow->addWidget(m_posXSpin);
 
     inspectorRow->addWidget(new QLabel(tr("Y:"), m_layoutEditBar));
-    m_posYSpin = makeSpin(0.0, 1000.0, 0.25, 0.0);
+    m_posYSpin = makeSpin(0.0, 1000.0, 0.05, 0.0);
     inspectorRow->addWidget(m_posYSpin);
 
     inspectorRow->addWidget(new QLabel(tr("Length (W):"), m_layoutEditBar));
-    m_widthSpin = makeSpin(0.01, 1000.0, 0.25, 1.0);
+    m_widthSpin = makeSpin(0.01, 1000.0, 0.05, 1.0);
     inspectorRow->addWidget(m_widthSpin);
 
     inspectorRow->addWidget(new QLabel(tr("Height (H):"), m_layoutEditBar));
-    m_heightSpin = makeSpin(0.01, 1000.0, 0.25, 1.0);
+    m_heightSpin = makeSpin(0.01, 1000.0, 0.05, 1.0);
     inspectorRow->addWidget(m_heightSpin);
 
     inspectorRow->addStretch();
@@ -1457,6 +1697,12 @@ bool PerKeyStudioDialog::selectLayoutPreset(const QString &presetName, bool prom
     const QMap<int, QColor> existingColors = currentKeyColorsMap();
     m_keyboardCanvas->setLayoutKeys(preset.keys, existingColors);
     m_keyboardCanvas->setSnapStep(preset.snapGrid);
+    m_keyboardCanvas->setKeyGap(preset.keyGap);
+    syncSnapStepControls(preset.snapGrid);
+    if (m_keyGapSpin) {
+        const QSignalBlocker blocker(m_keyGapSpin);
+        m_keyGapSpin->setValue(preset.keyGap);
+    }
 
     setLayoutDirty(false);
     updateLayoutActionButtons();
@@ -1483,8 +1729,8 @@ void PerKeyStudioDialog::onEditLayoutToggled(bool enabled) {
     m_layoutEditBar->setVisible(enabled);
     m_keyboardBox->setTitle(
         enabled
-            ? tr("Layout Editor Mode (Drag keys to move • Hold Shift for fine move • Right-click to Add/Edit/Remove)")
-            : tr("Physical Keyboard Layout (Click keys to select or drag across keys)"));
+            ? tr("Layout Editor Mode (Drag keys to move • Shift+Drag = 0.01u • Ctrl+Wheel = Zoom • Right-click key/grid)")
+            : tr("Physical Keyboard Layout (Click/drag keys to select • Ctrl+Wheel to zoom)"));
     syncInspectorFromKey(primaryEditableKey());
     updateLayoutActionButtons();
 }
@@ -1539,6 +1785,7 @@ bool PerKeyStudioDialog::saveLayoutPresetAs(const QString &presetName) {
     preset.name = trimmed;
     preset.isBuiltIn = false;
     preset.snapGrid = m_keyboardCanvas->snapStep();
+    preset.keyGap = m_keyboardCanvas->keyGap();
     preset.keys = m_keyboardCanvas->layoutKeys();
 
     if (!KeyboardLayoutStore::saveCustomPreset(preset)) {
@@ -1597,6 +1844,7 @@ void PerKeyStudioDialog::onExportLayoutClicked() {
     KeyboardLayoutPreset preset;
     preset.name = m_activeLayoutName;
     preset.snapGrid = m_keyboardCanvas->snapStep();
+    preset.keyGap = m_keyboardCanvas->keyGap();
     preset.keys = m_keyboardCanvas->layoutKeys();
 
     const QString filePath = QFileDialog::getSaveFileName(
@@ -1793,6 +2041,95 @@ void PerKeyStudioDialog::onResetLayoutClicked() {
 
 void PerKeyStudioDialog::onSnapToggled(bool enabled) {
     m_keyboardCanvas->setSnapEnabled(enabled);
+    if (m_snapStepCombo) {
+        m_snapStepCombo->setEnabled(enabled);
+    }
+}
+
+void PerKeyStudioDialog::syncSnapStepControls(double step) {
+    if (m_snapStepCombo) {
+        const QSignalBlocker blocker(m_snapStepCombo);
+        int bestIdx = 1;
+        double bestDiff = 999.0;
+        for (int i = 0; i < m_snapStepCombo->count(); ++i) {
+            const double diff = std::abs(m_snapStepCombo->itemData(i).toDouble() - step);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                bestIdx = i;
+            }
+        }
+        m_snapStepCombo->setCurrentIndex(bestIdx);
+    }
+    const double spinStep = std::clamp(step, 0.01, 1.0);
+    if (m_posXSpin) m_posXSpin->setSingleStep(spinStep);
+    if (m_posYSpin) m_posYSpin->setSingleStep(spinStep);
+    if (m_widthSpin) m_widthSpin->setSingleStep(spinStep);
+    if (m_heightSpin) m_heightSpin->setSingleStep(spinStep);
+}
+
+void PerKeyStudioDialog::onSnapStepComboChanged(int index) {
+    if (!m_snapStepCombo || index < 0) return;
+    const double step = m_snapStepCombo->itemData(index).toDouble();
+    m_keyboardCanvas->setSnapStep(step);
+    syncSnapStepControls(step);
+    setLayoutDirty(true);
+}
+
+void PerKeyStudioDialog::onKeyGapSpinChanged(double value) {
+    m_keyboardCanvas->setKeyGap(value);
+    setLayoutDirty(true);
+}
+
+void PerKeyStudioDialog::applyZoomPreservingViewport(double newZoom, const QPointF &viewportAnchor) {
+    if (!m_keyboardCanvas || !m_canvasScrollArea) return;
+    const double oldUnit = std::max(1.0, m_keyboardCanvas->unitPixels());
+    const double oldOriginX = m_keyboardCanvas->originX();
+    const double oldOriginY = m_keyboardCanvas->originY();
+    QScrollBar *hbar = m_canvasScrollArea->horizontalScrollBar();
+    QScrollBar *vbar = m_canvasScrollArea->verticalScrollBar();
+    const double contentX = (hbar ? hbar->value() : 0) + viewportAnchor.x();
+    const double contentY = (vbar ? vbar->value() : 0) + viewportAnchor.y();
+    const double logicalX = (contentX - oldOriginX) / oldUnit;
+    const double logicalY = (contentY - oldOriginY) / oldUnit;
+
+    m_keyboardCanvas->setZoomFactor(newZoom);
+    const QSize targetSize = m_keyboardCanvas->minimumSizeHint().expandedTo(
+        m_canvasScrollArea->maximumViewportSize());
+    m_keyboardCanvas->resize(targetSize);
+
+    const double newUnit = m_keyboardCanvas->unitPixels();
+    const double newOriginX = m_keyboardCanvas->originX();
+    const double newOriginY = m_keyboardCanvas->originY();
+    if (hbar) {
+        hbar->setValue(qRound(newOriginX + logicalX * newUnit - viewportAnchor.x()));
+    }
+    if (vbar) {
+        vbar->setValue(qRound(newOriginY + logicalY * newUnit - viewportAnchor.y()));
+    }
+}
+
+void PerKeyStudioDialog::onZoomInClicked() {
+    const QPointF center(
+        m_canvasScrollArea ? m_canvasScrollArea->viewport()->width() * 0.5 : 0.0,
+        m_canvasScrollArea ? m_canvasScrollArea->viewport()->height() * 0.5 : 0.0);
+    applyZoomPreservingViewport(m_keyboardCanvas->zoomFactor() * 1.25, center);
+}
+
+void PerKeyStudioDialog::onZoomOutClicked() {
+    const QPointF center(
+        m_canvasScrollArea ? m_canvasScrollArea->viewport()->width() * 0.5 : 0.0,
+        m_canvasScrollArea ? m_canvasScrollArea->viewport()->height() * 0.5 : 0.0);
+    applyZoomPreservingViewport(m_keyboardCanvas->zoomFactor() / 1.25, center);
+}
+
+void PerKeyStudioDialog::onZoomResetClicked() {
+    m_keyboardCanvas->resetZoom();
+}
+
+void PerKeyStudioDialog::onCanvasZoomChanged(double factor) {
+    if (m_zoomResetBtn) {
+        m_zoomResetBtn->setText(QString("%1%").arg(qRound(factor * 100.0)));
+    }
 }
 
 void PerKeyStudioDialog::onActiveKeyChanged(KeyCapButton *key) {

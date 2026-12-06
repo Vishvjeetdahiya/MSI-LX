@@ -555,6 +555,8 @@ private slots:
     void saveColorModeUpdatesEffectModeAndDeletingClearsIt();
     void unrestrictedKeyDimensionsWorkForTinyAndLargeKeys();
     void widthAndHeightShareEqualSquareUnit();
+    void uniformGapSeparatesAdjacentKeysEqually();
+    void vectorZoomScalesKeysGapsAndGridProportionally();
 };
 
 void PerKeyLayoutTest::cleanup() {
@@ -685,15 +687,17 @@ void PerKeyLayoutTest::dragKeyInEditModeMovesPositionWithSnap() {
 
     QVERIFY2(escBtn->posX() > startX + 0.5, qPrintable(QString("expected X moved from %1, got %2").arg(startX).arg(escBtn->posX())));
     QVERIFY2(escBtn->posY() > startY + 0.25, qPrintable(QString("expected Y moved from %1, got %2").arg(startY).arg(escBtn->posY())));
-    // Snapped cleanly to 0.25u increments
-    QCOMPARE(std::fmod(escBtn->posX() * 4.0, 1.0), 0.0);
-    QCOMPARE(std::fmod(escBtn->posY() * 4.0, 1.0), 0.0);
+    // Snapped cleanly to fine 0.05u grid increments
+    QCOMPARE(escBtn->posX(), std::round(escBtn->posX() * 20.0) / 20.0);
+    QCOMPARE(escBtn->posY(), std::round(escBtn->posY() * 20.0) / 20.0);
 }
 
 void PerKeyLayoutTest::jsonExportImportRoundTrip() {
     KeyboardLayoutPreset src = KeyboardLayoutStore::builtInPreset(QStringLiteral("MSI Full Size (ANSI + Numpad)"));
     src.name = QStringLiteral("Portable MSI Generalized Preset");
     src.isBuiltIn = false;
+    src.snapGrid = 0.01;
+    src.keyGap = 0.14;
 
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
@@ -705,6 +709,8 @@ void PerKeyLayoutTest::jsonExportImportRoundTrip() {
     KeyboardLayoutPreset loaded;
     QVERIFY2(KeyboardLayoutStore::importPresetFromFile(path, loaded, &err), qPrintable(err));
     QCOMPARE(loaded.name, src.name);
+    QCOMPARE(loaded.snapGrid, 0.01);
+    QCOMPARE(loaded.keyGap, 0.14);
     QCOMPARE(loaded.keys.size(), src.keys.size());
     QCOMPARE(loaded.keys.last().msiCode, src.keys.last().msiCode);
     QCOMPARE(loaded.keys.last().x, src.keys.last().x);
@@ -877,6 +883,85 @@ void PerKeyLayoutTest::widthAndHeightShareEqualSquareUnit() {
     KeyCapButton *kp7 = canvas->findKey(95);
     QVERIFY(kp7 != nullptr);
     QCOMPARE(kp7->width(), kp7->height());
+}
+
+void PerKeyLayoutTest::uniformGapSeparatesAdjacentKeysEqually() {
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    studio.resize(1120, 780);
+    studio.show();
+    QApplication::processEvents();
+
+    KeyboardCanvasWidget *canvas = studio.keyboardCanvas();
+    KeyCapButton *key1 = canvas->findKeyById(QStringLiteral("1"));
+    KeyCapButton *key2 = canvas->findKeyById(QStringLiteral("2"));
+    KeyCapButton *keyQ = canvas->findKeyById(QStringLiteral("q"));
+    KeyCapButton *keyW = canvas->findKeyById(QStringLiteral("w"));
+    QVERIFY(key1 && key2 && keyQ && keyW);
+
+    const int horizGap12 = key2->x() - (key1->x() + key1->width());
+    const int horizGapQW = keyW->x() - (keyQ->x() + keyQ->width());
+    const int vertGap1Q = keyQ->y() - (key1->y() + key1->height());
+    QVERIFY(horizGap12 >= 3);
+    QVERIFY(std::abs(horizGap12 - horizGapQW) <= 1);
+    QVERIFY(std::abs(horizGap12 - vertGap1Q) <= 1);
+
+    // Changing gap in unified u updates both axes uniformly
+    canvas->setKeyGap(0.20);
+    QApplication::processEvents();
+    const int widerHoriz = key2->x() - (key1->x() + key1->width());
+    const int widerVert = keyQ->y() - (key1->y() + key1->height());
+    QVERIFY(widerHoriz > horizGap12);
+    QVERIFY(std::abs(widerHoriz - widerVert) <= 1);
+
+    canvas->setKeyGap(0.0);
+    QApplication::processEvents();
+    QCOMPARE(key2->x() - (key1->x() + key1->width()), 0);
+    QCOMPARE(keyQ->y() - (key1->y() + key1->height()), 0);
+}
+
+void PerKeyLayoutTest::vectorZoomScalesKeysGapsAndGridProportionally() {
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    studio.resize(1120, 780);
+    studio.show();
+    studio.setEditLayoutMode(true);
+    QApplication::processEvents();
+
+    KeyboardCanvasWidget *canvas = studio.keyboardCanvas();
+    KeyCapButton *key1 = canvas->findKeyById(QStringLiteral("1"));
+    KeyCapButton *key2 = canvas->findKeyById(QStringLiteral("2"));
+    QVERIFY(key1 && key2);
+
+    const double baseUnitPx = canvas->unitPixels();
+    const int baseKeyW = key1->width();
+    const int baseGapPx = key2->x() - (key1->x() + key1->width());
+    const QSize baseMinHint = canvas->minimumSizeHint();
+
+    QSignalSpy zoomSpy(canvas, &KeyboardCanvasWidget::zoomChanged);
+    canvas->setZoomFactor(2.0);
+    QApplication::processEvents();
+
+    QCOMPARE(zoomSpy.count(), 1);
+    QCOMPARE(canvas->zoomFactor(), 2.0);
+    QVERIFY(std::abs(canvas->unitPixels() - baseUnitPx * 2.0) < 1.5);
+    QVERIFY(canvas->minimumSizeHint().width() > baseMinHint.width() * 1.6);
+
+    // Keys, gaps, and square 1:1 proportions all scale vectorially by ~2x
+    QCOMPARE(key1->width(), key1->height());
+    QVERIFY(key1->width() >= baseKeyW * 2 - 2 && key1->width() <= baseKeyW * 2 + 2);
+    const int zoomedGapPx = key2->x() - (key1->x() + key1->width());
+    QVERIFY(zoomedGapPx >= baseGapPx * 2 - 2 && zoomedGapPx <= baseGapPx * 2 + 2);
+
+    // Ctrl+Wheel zooms out vectorially and resetZoom returns cleanly to 1.0
+    QWheelEvent wheelEvt(QPointF(canvas->width() * 0.5, canvas->height() * 0.5),
+                         QPointF(canvas->mapToGlobal(QPoint(canvas->width() / 2, canvas->height() / 2))),
+                         QPoint(), QPoint(0, -120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(canvas, &wheelEvt);
+    QApplication::processEvents();
+    QVERIFY(canvas->zoomFactor() < 2.0);
+
+    canvas->resetZoom();
+    QApplication::processEvents();
+    QCOMPARE(canvas->zoomFactor(), 1.0);
 }
 
 int main(int argc, char *argv[]) {

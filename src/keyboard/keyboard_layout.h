@@ -49,7 +49,8 @@ struct MsiKeyCatalogEntry {
 struct KeyboardLayoutPreset {
     QString name;
     bool isBuiltIn = false;
-    double snapGrid = 0.25;
+    double snapGrid = 0.05;
+    double keyGap = 0.10;
     QList<KeyDefinition> keys;
 };
 
