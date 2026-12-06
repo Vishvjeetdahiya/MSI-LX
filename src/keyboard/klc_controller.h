@@ -49,6 +49,11 @@ private:
     bool m_hasCustomProfile = false;
     bool m_firmwareInSync = false;
     QMap<int, QColor> m_customKeyColors;
+
+    bool m_hasLastStatic = false;
+    bool m_lastStaticWasCustom = false;
+    QColor m_lastStaticPrimaryColor = QColor(245, 39, 197);
+    QMap<int, QColor> m_lastStaticKeyColors;
 };
 
 class KlcController : public QObject {
@@ -110,6 +115,11 @@ private:
     bool m_hasCustomProfile = false;
     bool m_firmwareInSync = false;
     QMap<int, QColor> m_customKeyColors;
+
+    bool m_hasLastStatic = false;
+    bool m_lastStaticWasCustom = false;
+    QColor m_lastStaticPrimaryColor = QColor(245, 39, 197);
+    QMap<int, QColor> m_lastStaticKeyColors;
 };
 
 #endif

@@ -551,6 +551,15 @@ KlcController::~KlcController() {
             turnOff();
         } else if (m_mode == KeyboardLightingMode::Static && m_hasCustomProfile) {
             applyCustomProfile(m_customKeyColors, true);
+        } else if (m_mode == KeyboardLightingMode::Static) {
+            applyStaticFirmware();
+        } else if (m_hasLastStatic) {
+            if (m_lastStaticWasCustom && !m_lastStaticKeyColors.isEmpty()) {
+                applyCustomProfile(m_lastStaticKeyColors, true);
+            } else {
+                m_primaryColor = m_lastStaticPrimaryColor;
+                applyStaticFirmware();
+            }
         } else {
             applyStaticFirmware();
         }
@@ -603,6 +612,9 @@ void KlcController::setCustomProfile(const QMap<int, QColor> &keyColors) {
     m_firmwareInSync = false;
     if (m_hasCustomProfile) {
         m_mode = KeyboardLightingMode::Static;
+        m_hasLastStatic = true;
+        m_lastStaticWasCustom = true;
+        m_lastStaticKeyColors = keyColors;
     }
 }
 
@@ -750,6 +762,9 @@ void KlcController::apply() {
     applyStaticFirmware();
 
     if (m_mode == KeyboardLightingMode::Static) {
+        m_hasLastStatic = true;
+        m_lastStaticWasCustom = false;
+        m_lastStaticPrimaryColor = m_primaryColor;
         QColor effectiveColor = scaleBrightness(m_primaryColor, m_brightness);
         QMap<int, QColor> emptyMap;
         QByteArray directPkt = KLC::Protocol::buildDirectPacket(emptyMap, effectiveColor);
@@ -785,6 +800,9 @@ void KlcController::applyCustomProfile(const QMap<int, QColor> &keyColors, bool 
     if (persistentFirmware) {
         m_hasCustomProfile = true;
         m_customKeyColors = keyColors;
+        m_hasLastStatic = true;
+        m_lastStaticWasCustom = true;
+        m_lastStaticKeyColors = keyColors;
     }
 
     QMap<int, QColor> scaledColors;
