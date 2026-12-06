@@ -27,6 +27,7 @@
 #include <cmath>
 
 #include "keyboard/klc_controller.h"
+#include "keyboard/klc_protocol.h"
 #include "keyboard/perkeystudiodialog.h"
 #include "statusdialog.h"
 #include "thememanager.h"
@@ -559,6 +560,7 @@ private slots:
     void widthAndHeightShareEqualSquareUnit();
     void uniformGapSeparatesAdjacentKeysEqually();
     void vectorZoomScalesKeysGapsAndGridProportionally();
+    void firmwarePacketsIncludeZeroHidReportId();
 };
 
 void PerKeyLayoutTest::cleanup() {
@@ -1067,6 +1069,42 @@ void PerKeyLayoutTest::vectorZoomScalesKeysGapsAndGridProportionally() {
     canvas->resetZoom();
     QApplication::processEvents();
     QCOMPARE(canvas->zoomFactor(), 1.0);
+}
+
+void PerKeyLayoutTest::firmwarePacketsIncludeZeroHidReportId() {
+    const QByteArray direct = KLC::Protocol::buildDirectPacket({}, QColor(10, 20, 30));
+    QCOMPARE(direct.size(), 525);
+    QCOMPARE(static_cast<uint8_t>(direct[0]), uint8_t(0x00));
+    QCOMPARE(static_cast<uint8_t>(direct[1]), uint8_t(0x0C));
+
+    const QByteArray fwColor = KLC::Protocol::buildFirmwareColorPacket(0x2A, {4}, QColor(10, 20, 30));
+    QCOMPARE(fwColor.size(), 525);
+    QCOMPARE(static_cast<uint8_t>(fwColor[0]), uint8_t(0x00));
+    QCOMPARE(static_cast<uint8_t>(fwColor[1]), uint8_t(0x0E));
+    QCOMPARE(static_cast<uint8_t>(fwColor[3]), uint8_t(0x2A));
+    QCOMPARE(static_cast<uint8_t>(fwColor[5]), uint8_t(10));
+    QCOMPARE(static_cast<uint8_t>(fwColor[6]), uint8_t(20));
+    QCOMPARE(static_cast<uint8_t>(fwColor[7]), uint8_t(30));
+    QCOMPARE(static_cast<uint8_t>(fwColor[16]), uint8_t(4));
+    QCOMPARE(static_cast<uint8_t>(fwColor[523]), uint8_t(0x08));
+    QCOMPARE(static_cast<uint8_t>(fwColor[524]), uint8_t(0x39));
+
+    const QByteArray fwPerKey = KLC::Protocol::buildFirmwarePerKeyPacket(0x18, {41}, {{41, QColor(0, 240, 255)}}, QColor(0, 0, 0));
+    QCOMPARE(fwPerKey.size(), 525);
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[0]), uint8_t(0x00));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[1]), uint8_t(0x0E));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[3]), uint8_t(0x18));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[5]), uint8_t(0));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[6]), uint8_t(240));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[7]), uint8_t(255));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[16]), uint8_t(41));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[523]), uint8_t(0x08));
+    QCOMPARE(static_cast<uint8_t>(fwPerKey[524]), uint8_t(0x39));
+
+    const QByteArray commit = KLC::Protocol::buildCommitPacket();
+    QCOMPARE(commit.size(), 65);
+    QCOMPARE(static_cast<uint8_t>(commit[0]), uint8_t(0x00));
+    QCOMPARE(static_cast<uint8_t>(commit[1]), uint8_t(0x09));
 }
 
 int main(int argc, char *argv[]) {

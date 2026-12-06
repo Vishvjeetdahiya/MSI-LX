@@ -14,9 +14,9 @@ constexpr uint8_t REGION_ENTER     = 0x0b;
 constexpr uint8_t REGION_MODIFIERS = 0x18;
 constexpr uint8_t REGION_NUMPAD    = 0x24;
 
-constexpr size_t DIRECT_PACKET_SIZE   = 525;
-constexpr size_t FIRMWARE_PACKET_SIZE = 524;
-constexpr size_t COMMIT_PACKET_SIZE   = 64;
+constexpr size_t DIRECT_PACKET_SIZE   = 525; // 1-byte HID Report ID (0x00) + 524-byte feature payload
+constexpr size_t FIRMWARE_PACKET_SIZE = 525; // 1-byte HID Report ID (0x00) + 524-byte feature payload
+constexpr size_t COMMIT_PACKET_SIZE   = 65;  // 1-byte HID Report ID (0x00) + 64-byte output payload
 constexpr size_t SLOTS_PER_FIRMWARE_PACKET = 42;
 
 struct KeyInfo {

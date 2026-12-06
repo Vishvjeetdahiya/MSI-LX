@@ -81,10 +81,11 @@ QByteArray Protocol::buildDirectPacket(const QMap<int, QColor> &keyColors, const
 
 QByteArray Protocol::buildFirmwareColorPacket(uint8_t regionId, const std::vector<int> &msiCodes, const QColor &color) {
     QByteArray buf(static_cast<int>(FIRMWARE_PACKET_SIZE), 0);
-    buf[0] = 0x0E;
-    buf[1] = 0x00;
-    buf[2] = static_cast<char>(regionId);
-    buf[3] = 0x00;
+    buf[0] = 0x00; // HID Report ID 0x00 (required by hidapi for unnumbered descriptors)
+    buf[1] = 0x0E;
+    buf[2] = 0x00;
+    buf[3] = static_cast<char>(regionId);
+    buf[4] = 0x00;
 
     const uint8_t r = clampU8(color.red());
     const uint8_t g = clampU8(color.green());
@@ -93,7 +94,7 @@ QByteArray Protocol::buildFirmwareColorPacket(uint8_t regionId, const std::vecto
     int slot = 0;
     for (int msi : msiCodes) {
         if (slot >= static_cast<int>(SLOTS_PER_FIRMWARE_PACKET)) break;
-        int offset = 4 + (slot * 12);
+        int offset = 5 + (slot * 12);
         buf[offset + 0] = static_cast<char>(r);
         buf[offset + 1] = static_cast<char>(g);
         buf[offset + 2] = static_cast<char>(b);
@@ -109,24 +110,25 @@ QByteArray Protocol::buildFirmwareColorPacket(uint8_t regionId, const std::vecto
         slot++;
     }
 
-    buf[522] = 0x08;
-    buf[523] = 0x39;
+    buf[523] = 0x08;
+    buf[524] = 0x39;
 
     return buf;
 }
 
 QByteArray Protocol::buildFirmwarePerKeyPacket(uint8_t regionId, const std::vector<int> &msiCodes, const QMap<int, QColor> &keyColors, const QColor &fallbackColor) {
     QByteArray buf(static_cast<int>(FIRMWARE_PACKET_SIZE), 0);
-    buf[0] = 0x0E;
-    buf[1] = 0x00;
-    buf[2] = static_cast<char>(regionId);
-    buf[3] = 0x00;
+    buf[0] = 0x00; // HID Report ID 0x00 (required by hidapi for unnumbered descriptors)
+    buf[1] = 0x0E;
+    buf[2] = 0x00;
+    buf[3] = static_cast<char>(regionId);
+    buf[4] = 0x00;
 
     int slot = 0;
     for (int msi : msiCodes) {
         if (slot >= static_cast<int>(SLOTS_PER_FIRMWARE_PACKET)) break;
         QColor c = keyColors.value(msi, fallbackColor);
-        int offset = 4 + (slot * 12);
+        int offset = 5 + (slot * 12);
         buf[offset + 0] = static_cast<char>(clampU8(c.red()));
         buf[offset + 1] = static_cast<char>(clampU8(c.green()));
         buf[offset + 2] = static_cast<char>(clampU8(c.blue()));
@@ -142,15 +144,16 @@ QByteArray Protocol::buildFirmwarePerKeyPacket(uint8_t regionId, const std::vect
         slot++;
     }
 
-    buf[522] = 0x08;
-    buf[523] = 0x39;
+    buf[523] = 0x08;
+    buf[524] = 0x39;
 
     return buf;
 }
 
 QByteArray Protocol::buildCommitPacket() {
     QByteArray buf(static_cast<int>(COMMIT_PACKET_SIZE), 0);
-    buf[0] = 0x09;
+    buf[0] = 0x00; // HID Report ID 0x00
+    buf[1] = 0x09;
     return buf;
 }
 

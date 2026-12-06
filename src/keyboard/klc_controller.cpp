@@ -546,10 +546,14 @@ KlcController::~KlcController() {
     if (m_worker) {
         m_worker->stop();
     }
-    if (m_mode == KeyboardLightingMode::Off) {
-        turnOff();
-    } else {
-        applyStaticFirmware();
+    if (!m_firmwareInSync) {
+        if (m_mode == KeyboardLightingMode::Off) {
+            turnOff();
+        } else if (m_mode == KeyboardLightingMode::Static && m_hasCustomProfile) {
+            applyCustomProfile(m_customKeyColors, true);
+        } else {
+            applyStaticFirmware();
+        }
     }
 }
 
@@ -587,6 +591,7 @@ void KlcController::checkAndStopExternalService() {
 
 void KlcController::setLightingMode(KeyboardLightingMode mode) {
     m_mode = mode;
+    m_firmwareInSync = false;
     if (mode != KeyboardLightingMode::Static) {
         m_hasCustomProfile = false;
     }
@@ -595,6 +600,7 @@ void KlcController::setLightingMode(KeyboardLightingMode mode) {
 void KlcController::setCustomProfile(const QMap<int, QColor> &keyColors) {
     m_hasCustomProfile = !keyColors.isEmpty();
     m_customKeyColors = keyColors;
+    m_firmwareInSync = false;
     if (m_hasCustomProfile) {
         m_mode = KeyboardLightingMode::Static;
     }
@@ -603,10 +609,12 @@ void KlcController::setCustomProfile(const QMap<int, QColor> &keyColors) {
 void KlcController::clearCustomProfile() {
     m_hasCustomProfile = false;
     m_customKeyColors.clear();
+    m_firmwareInSync = false;
 }
 
 void KlcController::setPrimaryColor(const QColor &color) {
     m_primaryColor = color;
+    m_firmwareInSync = false;
 }
 
 void KlcController::setSecondaryColor(const QColor &color) {
@@ -615,6 +623,7 @@ void KlcController::setSecondaryColor(const QColor &color) {
 
 void KlcController::setBrightness(int brightness) {
     m_brightness = std::clamp(brightness, 0, 100);
+    m_firmwareInSync = false;
     if (m_worker && m_worker->isRunning()) {
         m_worker->setConfig(m_mode, m_primaryColor, m_secondaryColor, m_brightness, m_speed);
     }
@@ -687,6 +696,7 @@ void KlcController::applyStaticFirmware() {
     QByteArray commit = KLC::Protocol::buildCommitPacket();
     m_driver.sendOutputReport(commit);
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    m_firmwareInSync = (m_mode == KeyboardLightingMode::Static && !m_hasCustomProfile);
 }
 
 void KlcController::turnOff() {
@@ -710,6 +720,7 @@ void KlcController::turnOff() {
     QMap<int, QColor> emptyMap;
     QByteArray directPkt = KLC::Protocol::buildDirectPacket(emptyMap, black);
     m_driver.sendFeatureReport(directPkt);
+    m_firmwareInSync = true;
 
     if (m_worker) {
         m_worker->setConfig(m_mode, m_primaryColor, m_secondaryColor, m_brightness, m_speed);
@@ -756,6 +767,7 @@ void KlcController::previewCustomProfile(const QMap<int, QColor> &keyColors) {
     if (m_worker && m_worker->isRunning()) {
         m_worker->stop();
     }
+    m_firmwareInSync = false;
     QMap<int, QColor> scaledColors;
     for (auto it = keyColors.constBegin(); it != keyColors.constEnd(); ++it) {
         scaledColors.insert(it.key(), scaleBrightness(it.value(), m_brightness));
@@ -789,6 +801,9 @@ void KlcController::applyCustomProfile(const QMap<int, QColor> &keyColors, bool 
         QByteArray commit = KLC::Protocol::buildCommitPacket();
         m_driver.sendOutputReport(commit);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        m_firmwareInSync = true;
+    } else {
+        m_firmwareInSync = false;
     }
 
     QByteArray directPkt = KLC::Protocol::buildDirectPacket(scaledColors, QColor(0, 0, 0));

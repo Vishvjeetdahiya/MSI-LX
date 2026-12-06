@@ -47,6 +47,7 @@ private:
     int m_brightness = 100;
     double m_speed = 1.5;
     bool m_hasCustomProfile = false;
+    bool m_firmwareInSync = false;
     QMap<int, QColor> m_customKeyColors;
 };
 
@@ -107,6 +108,7 @@ private:
     int m_brightness = 100;
     double m_speed = 1.5;
     bool m_hasCustomProfile = false;
+    bool m_firmwareInSync = false;
     QMap<int, QColor> m_customKeyColors;
 };
 
