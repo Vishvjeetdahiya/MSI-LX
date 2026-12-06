@@ -121,16 +121,19 @@ void KeyCapButton::setUnitPixels(double unitPx) {
 }
 
 void KeyCapButton::refreshTooltip() {
+    const QString title = m_def.secondaryLabel.isEmpty()
+                              ? m_def.label
+                              : QString("%1 / %2").arg(m_def.label, m_def.secondaryLabel);
     if (m_editMode) {
         setToolTip(tr("%1 (MSI: %2)\nX: %3u, Y: %4u | Size: %5u x %6u\nDrag to move (Shift = 0.01u fine) | Ctrl+Wheel = Zoom | Right-click for options")
-                       .arg(m_def.label)
+                       .arg(title)
                        .arg(m_def.msiCode)
                        .arg(QString::number(m_def.x, 'f', 2))
                        .arg(QString::number(m_def.y, 'f', 2))
                        .arg(QString::number(m_def.unitWidth, 'f', 2))
                        .arg(QString::number(m_def.unitHeight, 'f', 2)));
     } else {
-        setToolTip(QString("%1 (MSI: %2)").arg(m_def.label, QString::number(m_def.msiCode)));
+        setToolTip(QString("%1 (MSI: %2)").arg(title, QString::number(m_def.msiCode)));
     }
 }
 
@@ -250,29 +253,91 @@ void KeyCapButton::paintEvent(QPaintEvent *event) {
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r, radius, radius);
 
+    if (m_def.hasLedDot && r.width() >= 14.0 && r.height() >= 14.0) {
+        const qreal dotD = std::clamp(2.5 * vScale, 2.0, 5.0);
+        const QRectF dotRect(r.right() - dotD - std::clamp(2.5 * vScale, 2.0, 6.0),
+                             r.top() + std::clamp(2.5 * vScale, 2.0, 6.0),
+                             dotD, dotD);
+        p.setBrush(QColor(226, 232, 240, 215));
+        p.setPen(Qt::NoPen);
+        p.drawEllipse(dotRect);
+    }
+
     const qreal barH = std::clamp(r.height() * 0.14, 1.5, 3.2 * vScale);
     const qreal padH = std::min(3.0 * vScale, r.width() * 0.12);
     const qreal padTop = std::min(1.5 * vScale, r.height() * 0.08);
     const qreal padBot = barH + std::clamp(4.0 * vScale, 2.0, 12.0);
-    const QRectF textRect = r.adjusted(padH, padTop, -padH, -padBot);
-    if (textRect.height() >= 6.0 && textRect.width() >= 4.0) {
+    const QRectF contentRect = r.adjusted(padH, padTop, -padH, -padBot);
+
+    const bool showSecondary = !m_def.secondaryLabel.isEmpty() &&
+                               contentRect.height() >= 25.0 &&
+                               contentRect.width() >= 14.0;
+    QRectF textRect = contentRect;
+    if (showSecondary) {
+        QFont secFont = p.font();
+        secFont.setBold(false);
+        const qreal secPt = std::clamp(6.8 * vScale, 4.5, 22.0);
+        secFont.setPointSizeF(secPt);
+        const QFontMetricsF secFm(secFont);
+        if (secFm.height() <= contentRect.height() * 0.48 &&
+            secFm.horizontalAdvance(m_def.secondaryLabel) <= contentRect.width() - 2.0) {
+            const QRectF secRect(contentRect.left() + 1.0, contentRect.top(),
+                                 contentRect.width() - 2.0, secFm.height());
+            p.setFont(secFont);
+            p.setPen(QColor(148, 163, 184, 220));
+            p.drawText(secRect, Qt::AlignLeft | Qt::AlignTop, m_def.secondaryLabel);
+            textRect.setTop(secRect.bottom());
+        }
+    }
+
+    const qreal homingReserve = m_def.hasHomingBar ? std::clamp(3.0 * vScale, 2.0, 7.0) : 0.0;
+    textRect.setBottom(textRect.bottom() - homingReserve);
+
+    if (textRect.height() >= 5.0 && textRect.width() >= 4.0) {
         QFont f = p.font();
         f.setBold(true);
-        qreal pt = std::clamp(9.0 * vScale, 4.5, 42.0);
-        const qreal minPt = std::min(4.0, pt);
-        while (pt > minPt) {
+        qreal pt = std::clamp((showSecondary ? 8.5 : 9.0) * vScale, 4.5, 42.0);
+        const qreal minSinglePt = std::min(3.2, pt);
+        int flags = Qt::AlignCenter;
+        bool fitsSingle = false;
+        while (pt >= minSinglePt) {
             f.setPointSizeF(pt);
             const QFontMetricsF fm(f);
             if (fm.horizontalAdvance(m_def.label) <= textRect.width() &&
                 fm.height() <= textRect.height()) {
+                fitsSingle = true;
                 break;
             }
-            pt -= std::max(0.4, pt * 0.08);
+            pt -= std::max(0.25, pt * 0.08);
         }
-        f.setPointSizeF(std::max(minPt, pt));
+        if (!fitsSingle && textRect.height() >= 18.0 && m_def.label.contains(QLatin1Char(' '))) {
+            flags = Qt::AlignCenter | Qt::TextWordWrap;
+            pt = std::clamp(7.5 * vScale, 3.8, 32.0);
+            while (pt > minSinglePt) {
+                f.setPointSizeF(pt);
+                const QFontMetricsF fm(f);
+                const QRectF br = fm.boundingRect(textRect, flags, m_def.label);
+                if (br.width() <= textRect.width() + 1.0 && br.height() <= textRect.height() + 1.0) {
+                    break;
+                }
+                pt -= std::max(0.3, pt * 0.08);
+            }
+        }
+        f.setPointSizeF(std::max(minSinglePt, pt));
         p.setFont(f);
         p.setPen(QColor(248, 250, 252));
-        p.drawText(textRect, Qt::AlignCenter, m_def.label);
+        p.drawText(textRect, flags, m_def.label);
+    }
+
+    if (m_def.hasHomingBar && r.width() >= 12.0 && r.height() >= 14.0) {
+        const qreal hBarW = std::clamp(r.width() * 0.24, 5.0, 14.0 * vScale);
+        const qreal hBarH = std::clamp(1.3 * vScale, 1.0, 2.6);
+        const QRectF hBar(r.center().x() - hBarW * 0.5,
+                          contentRect.bottom() - hBarH - 0.5,
+                          hBarW, hBarH);
+        p.setBrush(QColor(203, 213, 225, 200));
+        p.setPen(Qt::NoPen);
+        p.drawRoundedRect(hBar, hBarH * 0.5, hBarH * 0.5);
     }
 
     const qreal barInsetX = std::min(5.0 * vScale, r.width() * 0.2);
@@ -556,8 +621,8 @@ QPointF KeyboardCanvasWidget::suggestNextKeyPosition() const {
 }
 
 void KeyboardCanvasWidget::recomputeLayoutMetrics() {
-    double maxR = 15.0;
-    double maxB = 6.0;
+    double maxR = 1.0;
+    double maxB = 1.0;
 
     for (const auto *key : m_keys) {
         maxR = std::max(maxR, key->posX() + key->unitWidth());

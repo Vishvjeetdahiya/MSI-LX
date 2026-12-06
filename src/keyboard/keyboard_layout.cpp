@@ -13,6 +13,7 @@
 namespace {
 
 const char kDefaultPresetName[] = "MSI 14\" Compact (Default)";
+const char kFinalPresetName[] = "final";
 const char kFullSizePresetName[] = "MSI Full Size (ANSI + Numpad)";
 const char kIsoCompactPresetName[] = "MSI ISO Compact (102nd)";
 
@@ -34,10 +35,14 @@ KeyDefinition makeKey(const QString &id,
                       double height,
                       int groupFlags,
                       int col,
-                      int row) {
+                      int row,
+                      const QString &secondaryLabel = {},
+                      bool hasHomingBar = false,
+                      bool hasLedDot = false) {
     KeyDefinition def;
     def.id = id;
     def.label = label;
+    def.secondaryLabel = secondaryLabel;
     def.msiCode = msiCode;
     def.x = x;
     def.y = y;
@@ -46,6 +51,8 @@ KeyDefinition makeKey(const QString &id,
     def.groupFlags = groupFlags;
     def.column = col;
     def.row = row;
+    def.hasHomingBar = hasHomingBar;
+    def.hasLedDot = hasLedDot;
     return def;
 }
 
@@ -350,6 +357,125 @@ KeyboardLayoutPreset makeIsoCompactPreset() {
     return preset;
 }
 
+KeyboardLayoutPreset makeFinalPreset() {
+    KeyboardLayoutPreset preset;
+    preset.name = kFinalPresetName;
+    preset.isBuiltIn = true;
+    preset.snapGrid = 0.05;
+    preset.keyGap = 0.14;
+
+    // Row 0: 16 thin top keys spanning 14.50u cleanly (0.90625u wide x 0.65u tall)
+    appendRowSpan(preset.keys, 0, 0.0, 14.50, {
+        makeKey("esc",    "Esc",    41,  0, 0, 1.0, 0.65, GroupFunction, 0,  0, "", false, true),
+        makeKey("f1",     "F1",     58,  0, 0, 1.0, 0.65, GroupFunction, 1,  0),
+        makeKey("f2",     "F2",     59,  0, 0, 1.0, 0.65, GroupFunction, 2,  0),
+        makeKey("f3",     "F3",     60,  0, 0, 1.0, 0.65, GroupFunction, 3,  0),
+        makeKey("f4",     "F4",     61,  0, 0, 1.0, 0.65, GroupFunction, 4,  0),
+        makeKey("f5",     "F5",     62,  0, 0, 1.0, 0.65, GroupFunction, 5,  0, "", false, true),
+        makeKey("f6",     "F6",     63,  0, 0, 1.0, 0.65, GroupFunction, 6,  0),
+        makeKey("f7",     "F7",     64,  0, 0, 1.0, 0.65, GroupFunction, 7,  0),
+        makeKey("f8",     "F8",     65,  0, 0, 1.0, 0.65, GroupFunction, 8,  0),
+        makeKey("f9",     "F9",     66,  0, 0, 1.0, 0.65, GroupFunction, 9,  0),
+        makeKey("f10",    "F10",    67,  0, 0, 1.0, 0.65, GroupFunction, 10, 0),
+        makeKey("f11",    "F11",    68,  0, 0, 1.0, 0.65, GroupFunction, 11, 0),
+        makeKey("f12",    "F12",    69,  0, 0, 1.0, 0.65, GroupFunction, 12, 0),
+        makeKey("prtscr", "PrtScr", 70,  0, 0, 1.0, 0.65, GroupNav,      13, 0),
+        makeKey("del",    "Del",    76,  0, 0, 1.0, 0.65, GroupNav,      14, 0, "Ins"),
+        makeKey("power",  "Power",  102, 0, 0, 1.0, 0.65, GroupPower,    15, 0, "", false, true),
+    });
+
+    // Row 1 (y = 0.65, sum = 0.75 + 12*1.00 + 1.75 = 14.50u)
+    appendExactRow(preset.keys, 1, 0.65, 0.0, {
+        makeKey("backtick",  "`",         53, 0, 0.65, 0.75, 1.0, GroupNumber,   0,  1, "~"),
+        makeKey("1",         "1",         30, 0, 0.65, 1.00, 1.0, GroupNumber,   1,  1, "!"),
+        makeKey("2",         "2",         31, 0, 0.65, 1.00, 1.0, GroupNumber,   2,  1, "@"),
+        makeKey("3",         "3",         32, 0, 0.65, 1.00, 1.0, GroupNumber,   3,  1, "#"),
+        makeKey("4",         "4",         33, 0, 0.65, 1.00, 1.0, GroupNumber,   4,  1, "$"),
+        makeKey("5",         "5",         34, 0, 0.65, 1.00, 1.0, GroupNumber,   5,  1, "% / €"),
+        makeKey("6",         "6",         35, 0, 0.65, 1.00, 1.0, GroupNumber,   6,  1, "^"),
+        makeKey("7",         "7",         36, 0, 0.65, 1.00, 1.0, GroupNumber,   7,  1, "&"),
+        makeKey("8",         "8",         37, 0, 0.65, 1.00, 1.0, GroupNumber,   8,  1, "*"),
+        makeKey("9",         "9",         38, 0, 0.65, 1.00, 1.0, GroupNumber,   9,  1, "("),
+        makeKey("0",         "0",         39, 0, 0.65, 1.00, 1.0, GroupNumber,   10, 1, ")"),
+        makeKey("minus",     "-",         45, 0, 0.65, 1.00, 1.0, GroupNumber,   11, 1, "_"),
+        makeKey("equal",     "=",         46, 0, 0.65, 1.00, 1.0, GroupNumber,   12, 1, "+"),
+        makeKey("backspace", "Backspace", 42, 0, 0.65, 1.75, 1.0, GroupModifier, 13, 1),
+    });
+
+    // Row 2 (y = 1.65, sum = 1.25 + 12*1.00 + 1.25 = 14.50u)
+    appendExactRow(preset.keys, 2, 1.65, 0.0, {
+        makeKey("tab",       "Tab", 43, 0, 1.65, 1.25, 1.0, GroupModifier,          0,  2),
+        makeKey("q",         "Q",   20, 0, 1.65, 1.00, 1.0, GroupAlpha,             1,  2),
+        makeKey("w",         "W",   26, 0, 1.65, 1.00, 1.0, GroupAlpha | GroupWasd, 2,  2, "", true, false),
+        makeKey("e",         "E",   8,  0, 1.65, 1.00, 1.0, GroupAlpha,             3,  2),
+        makeKey("r",         "R",   21, 0, 1.65, 1.00, 1.0, GroupAlpha,             4,  2),
+        makeKey("t",         "T",   23, 0, 1.65, 1.00, 1.0, GroupAlpha,             5,  2),
+        makeKey("y",         "Y",   28, 0, 1.65, 1.00, 1.0, GroupAlpha,             6,  2),
+        makeKey("u",         "U",   24, 0, 1.65, 1.00, 1.0, GroupAlpha,             7,  2),
+        makeKey("i",         "I",   12, 0, 1.65, 1.00, 1.0, GroupAlpha,             8,  2),
+        makeKey("o",         "O",   18, 0, 1.65, 1.00, 1.0, GroupAlpha,             9,  2),
+        makeKey("p",         "P",   19, 0, 1.65, 1.00, 1.0, GroupAlpha,             10, 2),
+        makeKey("lbracket",  "[",   47, 0, 1.65, 1.00, 1.0, GroupAlpha,             11, 2, "{"),
+        makeKey("rbracket",  "]",   48, 0, 1.65, 1.00, 1.0, GroupAlpha,             12, 2, "}"),
+        makeKey("backslash", "\\",  49, 0, 1.65, 1.25, 1.0, GroupAlpha,             13, 2, "|"),
+    });
+
+    // Row 3 (y = 2.65, sum = 1.50 + 11*1.00 + 2.00 = 14.50u)
+    appendExactRow(preset.keys, 3, 2.65, 0.0, {
+        makeKey("caps_lock",  "Caps Lock", 57, 0, 2.65, 1.50, 1.0, GroupModifier,          0,  3, "", false, true),
+        makeKey("a",          "A",         4,  0, 2.65, 1.00, 1.0, GroupAlpha | GroupWasd, 1,  3),
+        makeKey("s",          "S",         22, 0, 2.65, 1.00, 1.0, GroupAlpha | GroupWasd, 2,  3),
+        makeKey("d",          "D",         7,  0, 2.65, 1.00, 1.0, GroupAlpha | GroupWasd, 3,  3),
+        makeKey("f",          "F",         9,  0, 2.65, 1.00, 1.0, GroupAlpha,             4,  3, "", true, false),
+        makeKey("g",          "G",         10, 0, 2.65, 1.00, 1.0, GroupAlpha,             5,  3),
+        makeKey("h",          "H",         11, 0, 2.65, 1.00, 1.0, GroupAlpha,             6,  3),
+        makeKey("j",          "J",         13, 0, 2.65, 1.00, 1.0, GroupAlpha,             7,  3, "", true, false),
+        makeKey("k",          "K",         14, 0, 2.65, 1.00, 1.0, GroupAlpha,             8,  3),
+        makeKey("l",          "L",         15, 0, 2.65, 1.00, 1.0, GroupAlpha,             9,  3),
+        makeKey("semicolon",  ";",         51, 0, 2.65, 1.00, 1.0, GroupAlpha,             10, 3, ":"),
+        makeKey("apostrophe", "'",         52, 0, 2.65, 1.00, 1.0, GroupAlpha,             11, 3, "\""),
+        makeKey("enter",      "Enter",     40, 0, 2.65, 2.00, 1.0, GroupModifier,          12, 3),
+    });
+
+    // Row 4 (y = 3.65, sum = 2.00 + 10*1.00 + 2.50 = 14.50u)
+    appendExactRow(preset.keys, 4, 3.65, 0.0, {
+        makeKey("left_shift",  "Left Shift",  225, 0, 3.65, 2.00, 1.0, GroupModifier, 0,  4),
+        makeKey("z",           "Z",           29,  0, 3.65, 1.00, 1.0, GroupAlpha,    1,  4),
+        makeKey("x",           "X",           27,  0, 3.65, 1.00, 1.0, GroupAlpha,    2,  4),
+        makeKey("c",           "C",           6,   0, 3.65, 1.00, 1.0, GroupAlpha,    3,  4),
+        makeKey("v",           "V",           25,  0, 3.65, 1.00, 1.0, GroupAlpha,    4,  4),
+        makeKey("b",           "B",           5,   0, 3.65, 1.00, 1.0, GroupAlpha,    5,  4),
+        makeKey("n",           "N",           17,  0, 3.65, 1.00, 1.0, GroupAlpha,    6,  4),
+        makeKey("m",           "M",           16,  0, 3.65, 1.00, 1.0, GroupAlpha,    7,  4),
+        makeKey("comma",       ",",           54,  0, 3.65, 1.00, 1.0, GroupAlpha,    8,  4, "<"),
+        makeKey("period",      ".",           55,  0, 3.65, 1.00, 1.0, GroupAlpha,    9,  4, ">"),
+        makeKey("slash",       "/",           56,  0, 3.65, 1.00, 1.0, GroupAlpha,    10, 4, "?"),
+        makeKey("right_shift", "Right Shift", 229, 0, 3.65, 2.50, 1.0, GroupModifier, 11, 4),
+    });
+
+    // Row 5 (y = 4.65, sum = 1.25+0.75+1.00+1.00+5.00+0.875+0.875+0.875 + (1.00+0.875+1.00) = 14.50u)
+    appendExactRow(preset.keys, 5, 4.65, 0.0, {
+        makeKey("ctrl",        "Ctrl",     224, 0, 4.65, 1.25,  1.0, GroupModifier, 0, 5),
+        makeKey("fn",          "Fn",       240, 0, 4.65, 0.75,  1.0, GroupModifier, 1, 5),
+        makeKey("windows",     "Windows",  227, 0, 4.65, 1.00,  1.0, GroupModifier, 2, 5),
+        makeKey("alt",         "Alt",      226, 0, 4.65, 1.00,  1.0, GroupModifier, 3, 5),
+        makeKey("spacebar",    "Spacebar", 44,  0, 4.65, 5.00,  1.0, GroupModifier, 4, 5),
+        makeKey("altgr",       "AltGr",    230, 0, 4.65, 0.875, 1.0, GroupModifier, 5, 5),
+        makeKey("backslash_2", "\\",       100, 0, 4.65, 0.875, 1.0, GroupAlpha,    6, 5, "|"),
+        makeKey("copilot",     "Copilot",  228, 0, 4.65, 0.875, 1.0, GroupModifier, 7, 5),
+    });
+
+    // Bottom arrow cluster: 2 half-height sub-rows across [11.625 .. 14.50] (1.00 + 0.875 + 1.00)
+    preset.keys.append(makeKey("pgup",        "PgUp",        75, 11.625, 4.65, 1.000, 0.50, GroupNav,   8,  5, "Home"));
+    preset.keys.append(makeKey("up_arrow",    "Up arrow",    82, 12.625, 4.65, 0.875, 0.50, GroupArrow, 9,  5));
+    preset.keys.append(makeKey("pgdn",        "PgDn",        78, 13.500, 4.65, 1.000, 0.50, GroupNav,   10, 5, "End"));
+    preset.keys.append(makeKey("left_arrow",  "Left arrow",  80, 11.625, 5.15, 1.000, 0.50, GroupArrow, 11, 5));
+    preset.keys.append(makeKey("down_arrow",  "Down arrow",  81, 12.625, 5.15, 0.875, 0.50, GroupArrow, 12, 5));
+    preset.keys.append(makeKey("right_arrow", "Right arrow", 79, 13.500, 5.15, 1.000, 0.50, GroupArrow, 13, 5));
+
+    return preset;
+}
+
 QColor computePresetColorForKey(const QString &modeName,
                                 const KeyDefinition &key,
                                 bool isBorder,
@@ -405,7 +531,7 @@ QColor computePresetColorForKey(const QString &modeName,
     }
     if (modeName.contains("Midnight Purple & Cyan")) {
         if ((key.groupFlags & GroupWasd) || (key.groupFlags & GroupArrow)) return QColor("#00F0FF");
-        if (key.id == "enter" || key.id == "esc" || key.id == "space" || (key.groupFlags & GroupPower)) return QColor("#38BDF8");
+        if (key.id == "enter" || key.id == "esc" || key.id == "space" || key.id == "spacebar" || (key.groupFlags & GroupPower)) return QColor("#38BDF8");
         if ((key.groupFlags & GroupNumber) || (key.groupFlags & GroupNumpad)) return QColor("#A855F7");
         if (key.groupFlags & GroupFunction) return QColor("#06B6D4");
         return QColor("#6D28D9");
@@ -417,7 +543,7 @@ QColor computePresetColorForKey(const QString &modeName,
     }
     if (modeName.contains("Vampire Blood & Obsidian")) {
         if ((key.groupFlags & GroupWasd) || (key.groupFlags & GroupArrow)) return QColor("#DC2626");
-        if (key.id == "enter" || key.id == "esc" || key.id == "space" || (key.groupFlags & GroupPower)) return QColor("#EF4444");
+        if (key.id == "enter" || key.id == "esc" || key.id == "space" || key.id == "spacebar" || (key.groupFlags & GroupPower)) return QColor("#EF4444");
         if ((key.groupFlags & GroupNumber) || (key.groupFlags & GroupNumpad)) return QColor("#7F1D1D");
         return QColor("#0A0A0C");
     }
@@ -450,14 +576,14 @@ QColor computePresetColorForKey(const QString &modeName,
     }
     if (modeName.contains("Interstellar Cosmic Wave")) {
         if ((key.groupFlags & GroupWasd) || (key.groupFlags & GroupArrow)) return QColor("#EC4899");
-        if (key.id == "enter" || key.id == "space" || key.id == "esc") return QColor("#06B6D4");
+        if (key.id == "enter" || key.id == "space" || key.id == "spacebar" || key.id == "esc") return QColor("#06B6D4");
         if (key.groupFlags & GroupFunction) return QColor("#6366F1");
         if ((key.groupFlags & GroupNumber) || (key.groupFlags & GroupNumpad)) return QColor("#8B5CF6");
         return QColor("#4C1D95");
     }
     if (modeName.contains("Matrix Code Reloaded")) {
         if (key.groupFlags & GroupWasd) return QColor("#4ADE80");
-        if ((key.groupFlags & GroupArrow) || key.id == "enter" || key.id == "space" || key.id == "esc") return QColor("#22C55E");
+        if ((key.groupFlags & GroupArrow) || key.id == "enter" || key.id == "space" || key.id == "spacebar" || key.id == "esc") return QColor("#22C55E");
         if ((key.groupFlags & GroupNumber) || (key.groupFlags & GroupNumpad)) return QColor("#16A34A");
         if (key.groupFlags & GroupFunction) return QColor("#14532D");
         return QColor("#000000");
@@ -474,6 +600,7 @@ QString KeyboardLayoutStore::defaultPresetName() {
 QStringList KeyboardLayoutStore::builtInPresetNames() {
     return {
         QString::fromLatin1(kDefaultPresetName),
+        QString::fromLatin1(kFinalPresetName),
         QString::fromLatin1(kFullSizePresetName),
         QString::fromLatin1(kIsoCompactPresetName)
     };
@@ -482,12 +609,16 @@ QStringList KeyboardLayoutStore::builtInPresetNames() {
 QList<KeyboardLayoutPreset> KeyboardLayoutStore::builtInPresets() {
     return {
         makeDefault14Preset(),
+        makeFinalPreset(),
         makeFullSizePreset(),
         makeIsoCompactPreset()
     };
 }
 
 KeyboardLayoutPreset KeyboardLayoutStore::builtInPreset(const QString &name) {
+    if (name == QLatin1StringView(kFinalPresetName)) {
+        return makeFinalPreset();
+    }
     if (name == QLatin1StringView(kFullSizePresetName)) {
         return makeFullSizePreset();
     }
@@ -649,6 +780,7 @@ QJsonObject KeyboardLayoutStore::presetToJson(const KeyboardLayoutPreset &preset
         QJsonObject obj;
         obj.insert("id", k.id);
         obj.insert("label", k.label);
+        if (!k.secondaryLabel.isEmpty()) obj.insert("secondaryLabel", k.secondaryLabel);
         obj.insert("msiCode", k.msiCode);
         obj.insert("x", k.x);
         obj.insert("y", k.y);
@@ -657,6 +789,8 @@ QJsonObject KeyboardLayoutStore::presetToJson(const KeyboardLayoutPreset &preset
         obj.insert("row", k.row);
         obj.insert("col", k.column);
         obj.insert("group", k.groupFlags);
+        if (k.hasHomingBar) obj.insert("hasHomingBar", true);
+        if (k.hasLedDot) obj.insert("hasLedDot", true);
         arr.append(obj);
     }
     root.insert("keys", arr);
@@ -685,6 +819,9 @@ bool KeyboardLayoutStore::presetFromJson(const QJsonObject &obj, KeyboardLayoutP
         if (k.label.isEmpty()) {
             k.label = QString("KEY %1").arg(k.msiCode);
         }
+        k.secondaryLabel = ko.value("secondaryLabel").toString().trimmed();
+        k.hasHomingBar = ko.value("hasHomingBar").toBool(false);
+        k.hasLedDot = ko.value("hasLedDot").toBool(false);
         k.x = std::max(0.0, ko.value("x").toDouble(0.0));
         k.y = std::max(0.0, ko.value("y").toDouble(0.0));
         k.unitWidth = std::max(0.01, ko.value("w").toDouble(1.0));

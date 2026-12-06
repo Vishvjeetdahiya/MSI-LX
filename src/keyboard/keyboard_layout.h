@@ -26,6 +26,7 @@ enum KeyGroupFlags {
 struct KeyDefinition {
     QString id;
     QString label;
+    QString secondaryLabel;
     int msiCode = 0;
     double unitWidth = 1.0;
     int groupFlags = GroupNone;
@@ -34,6 +35,8 @@ struct KeyDefinition {
     double x = 0.0;
     double y = 0.0;
     double unitHeight = 1.0;
+    bool hasHomingBar = false;
+    bool hasLedDot = false;
 };
 
 struct MsiKeyCatalogEntry {

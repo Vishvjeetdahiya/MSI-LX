@@ -548,6 +548,7 @@ class PerKeyLayoutTest : public QObject {
 private slots:
     void cleanup();
     void builtInPresetsContainExpectedLaptopLayouts();
+    void finalLayoutPresetMatchesExactPhysicalSpecification();
     void addMoveRemoveSaveAndReloadCustomPreset();
     void dragKeyInEditModeMovesPositionWithSnap();
     void jsonExportImportRoundTrip();
@@ -594,6 +595,60 @@ void PerKeyLayoutTest::builtInPresetsContainExpectedLaptopLayouts() {
         if (k.msiCode == 100) hasIso102 = true;
     }
     QVERIFY(hasIso102);
+}
+
+void PerKeyLayoutTest::finalLayoutPresetMatchesExactPhysicalSpecification() {
+    QVERIFY(KeyboardLayoutStore::builtInPresetNames().contains(QStringLiteral("final")));
+    const KeyboardLayoutPreset finalPreset = KeyboardLayoutStore::builtInPreset(QStringLiteral("final"));
+    QCOMPARE(finalPreset.name, QStringLiteral("final"));
+    QCOMPARE(finalPreset.keys.size(), 83);
+
+    int rowCounts[6] = {0, 0, 0, 0, 0, 0};
+    double rowMaxRight[6] = {0, 0, 0, 0, 0, 0};
+    QSet<QString> ids;
+    QStringList ledIds;
+    QStringList homingIds;
+
+    for (const auto &k : finalPreset.keys) {
+        QVERIFY(k.row >= 0 && k.row <= 5);
+        QVERIFY(!ids.contains(k.id));
+        ids.insert(k.id);
+        rowCounts[k.row]++;
+        rowMaxRight[k.row] = std::max(rowMaxRight[k.row], k.x + k.unitWidth);
+        if (k.hasLedDot) ledIds.append(k.id);
+        if (k.hasHomingBar) homingIds.append(k.id);
+    }
+
+    QCOMPARE(rowCounts[0], 16);
+    QCOMPARE(rowCounts[1], 14);
+    QCOMPARE(rowCounts[2], 14);
+    QCOMPARE(rowCounts[3], 13);
+    QCOMPARE(rowCounts[4], 12);
+    QCOMPARE(rowCounts[5], 14);
+
+    for (int r = 0; r < 6; ++r) {
+        QVERIFY2(std::abs(rowMaxRight[r] - 14.50) < 1e-4,
+                 qPrintable(QString("Row %1 ended at %2").arg(r).arg(rowMaxRight[r])));
+    }
+
+    QCOMPARE(ledIds, QStringList({"esc", "f5", "power", "caps_lock"}));
+    QCOMPARE(homingIds, QStringList({"w", "f", "j"}));
+
+    // Verify JSON round-trip preserves final preset metadata
+    QString err;
+    KeyboardLayoutPreset roundTripped;
+    QVERIFY(KeyboardLayoutStore::presetFromJson(KeyboardLayoutStore::presetToJson(finalPreset), roundTripped, &err));
+    QCOMPARE(roundTripped.keys.size(), 83);
+
+    // Load into studio UI cleanly and inspect bottom arrow cluster
+    PerKeyStudioDialog studio(nullptr, nullptr);
+    QVERIFY(studio.selectLayoutPreset(QStringLiteral("final"), false));
+    KeyboardCanvasWidget *canvas = studio.keyboardCanvas();
+    QCOMPARE(canvas->allKeys().size(), 83);
+    QVERIFY(canvas->findKeyById(QStringLiteral("spacebar")) != nullptr);
+    QVERIFY(canvas->findKeyById(QStringLiteral("backslash_2")) != nullptr);
+    QVERIFY(canvas->findKeyById(QStringLiteral("pgup")) != nullptr);
+    QVERIFY(canvas->findKeyById(QStringLiteral("right_arrow")) != nullptr);
 }
 
 void PerKeyLayoutTest::addMoveRemoveSaveAndReloadCustomPreset() {
