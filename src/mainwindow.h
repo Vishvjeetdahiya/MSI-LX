@@ -124,7 +124,7 @@ private:
   QList<QCheckBox *> cpuCheckBoxes;
 
   KlcController klcController;
-  QStringList m_baseKeyboardEffectLabels;
+  QList<QPair<QString, int>> m_baseKeyboardEffects;
   void initKeyboardControls();
   void rebuildKeyboardModeCombo(const QString &preferredTag = {});
   void updateColorChip(QLabel *label, QLabel *hexLabel, const QColor &color);

@@ -2,11 +2,13 @@
 #include "keyboard_layout.h"
 #include "klc_keymap.h"
 #include "klc_protocol.h"
+#include "screen_sampler.h"
 
 #include <QDebug>
 #include <QProcess>
 #include <QDir>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <chrono>
 #include <deque>
@@ -243,6 +245,52 @@ QColor auroraRamp(double t) {
     return linearLerp(QColor(184, 41, 255), QColor(12, 28, 92), (t - 0.82) / 0.18);
 }
 
+std::array<float, 3> enhanceAmbientColor(float r, float g, float b) {
+    QColor c = QColor::fromRgbF(
+        std::clamp(static_cast<double>(r), 0.0, 1.0),
+        std::clamp(static_cast<double>(g), 0.0, 1.0),
+        std::clamp(static_cast<double>(b), 0.0, 1.0));
+    float h = 0.0f, s = 0.0f, v = 0.0f;
+    c.getHsvF(&h, &s, &v);
+    if (v < 0.025f) {
+        return {0.0f, 0.0f, 0.0f};
+    }
+
+    // Smoothly boost colorful regions so screen hues pop on keyboard LEDs without tinting grays.
+    double sDouble = static_cast<double>(s);
+    if (sDouble > 0.05) {
+        const double blend = std::clamp((sDouble - 0.05) / 0.15, 0.0, 1.0);
+        const double popped = std::pow(sDouble, 0.45);
+        sDouble = sDouble * (1.0 - blend) + popped * blend;
+    }
+
+    const QColor boosted = QColor::fromHsvF(
+        (h < 0.0f) ? 0.0f : static_cast<double>(h),
+        std::clamp(sDouble, 0.0, 1.0),
+        std::clamp(static_cast<double>(v), 0.0, 1.0));
+
+    // Convert sRGB screen values to linear LED PWM ratios (fixes yellow/greenish oranges & pale pastels)
+    // while keeping mid-brightness scenes visible via a gentle luminance curve.
+    constexpr double kLedGamma = 2.25;
+    double lr = std::pow(boosted.redF(), kLedGamma);
+    double lg = std::pow(boosted.greenF(), kLedGamma);
+    double lb = std::pow(boosted.blueF(), kLedGamma);
+    const double linPeak = std::max({lr, lg, lb});
+    if (linPeak > 1e-6) {
+        const double targetPeak = std::pow(static_cast<double>(v), 1.20);
+        const double scale = targetPeak / linPeak;
+        lr = std::clamp(lr * scale, 0.0, 1.0);
+        lg = std::clamp(lg * scale, 0.0, 1.0);
+        lb = std::clamp(lb * scale, 0.0, 1.0);
+    }
+
+    return {
+        static_cast<float>(lr),
+        static_cast<float>(lg),
+        static_cast<float>(lb)
+    };
+}
+
 }
 
 KlcWorker::KlcWorker(KlcDriver &driver, QObject *parent)
@@ -259,6 +307,11 @@ void KlcWorker::setConfig(KeyboardLightingMode mode, const QColor &primary, cons
     m_secondaryColor = secondary;
     m_brightness = brightness;
     m_speed = speed;
+}
+
+void KlcWorker::setScreenSampler(ScreenSampler *sampler) {
+    QMutexLocker locker(&m_configMutex);
+    m_screenSampler = sampler;
 }
 
 void KlcWorker::stop() {
@@ -287,6 +340,7 @@ void KlcWorker::run() {
     std::vector<int> fds = openKeyboardFds();
     std::vector<KeyState> keyStates(KLC::ALL_KEYS.size());
     std::vector<QColor> lastColors(KLC::ALL_KEYS.size(), QColor(0, 0, 0));
+    std::vector<std::array<float, 3>> ambientSmoothRgb(KLC::ALL_KEYS.size(), {0.0f, 0.0f, 0.0f});
     const LayoutPositionTable layoutTable = buildFinalLayoutPositions();
     const std::vector<KeyPos2D> &keyPositions = layoutTable.positions;
     const double layoutAspect = layoutTable.aspect;
@@ -306,6 +360,7 @@ void KlcWorker::run() {
         QColor primary, secondary;
         int brightness;
         double speed;
+        ScreenSampler *screenSampler = nullptr;
 
         {
             QMutexLocker locker(&m_configMutex);
@@ -314,6 +369,7 @@ void KlcWorker::run() {
             secondary = m_secondaryColor;
             brightness = m_brightness;
             speed = m_speed;
+            screenSampler = m_screenSampler;
         }
 
         double nowSecLoop = std::chrono::duration<double>(std::chrono::steady_clock::now() - startTime).count();
@@ -321,6 +377,14 @@ void KlcWorker::run() {
             if (mode == KeyboardLightingMode::ReactiveRipple) {
                 ripples.clear();
                 ripples.push_back({0.48, 0.52, nowSecLoop});
+            } else if (mode == KeyboardLightingMode::Ambient) {
+                for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
+                    ambientSmoothRgb[i] = {
+                        static_cast<float>(lastColors[i].redF()),
+                        static_cast<float>(lastColors[i].greenF()),
+                        static_cast<float>(lastColors[i].blueF())
+                    };
+                }
             }
             prevMode = mode;
         }
@@ -528,6 +592,50 @@ void KlcWorker::run() {
             }
             m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, scaleBrightness(QColor(8, 22, 48), brightness)));
             msleep(18);
+        } else if (mode == KeyboardLightingMode::Ambient) {
+            ScreenSampler::ColorGrid screenGrid{};
+            if (screenSampler && screenSampler->sampleGrid(screenGrid)) {
+                const double tau = std::clamp(speed * 0.08, 0.015, 0.35);
+                const float alpha = static_cast<float>(std::clamp(1.0 - std::exp(-dtSec / tau), 0.0, 1.0));
+
+                QMap<int, QColor> keyColorMap;
+                double sumR = 0.0, sumG = 0.0, sumB = 0.0;
+
+                for (size_t i = 0; i < KLC::ALL_KEYS.size(); ++i) {
+                    const auto &kp = keyPositions[i];
+                    const auto rawRgb = ScreenSampler::sampleBilinear(screenGrid, kp.x, kp.y);
+                    const auto target = enhanceAmbientColor(rawRgb[0], rawRgb[1], rawRgb[2]);
+
+                    for (int ch = 0; ch < 3; ++ch) {
+                        ambientSmoothRgb[i][ch] += alpha * (target[ch] - ambientSmoothRgb[i][ch]);
+                    }
+
+                    QColor baseCol = QColor::fromRgbF(
+                        std::clamp(static_cast<double>(ambientSmoothRgb[i][0]), 0.0, 1.0),
+                        std::clamp(static_cast<double>(ambientSmoothRgb[i][1]), 0.0, 1.0),
+                        std::clamp(static_cast<double>(ambientSmoothRgb[i][2]), 0.0, 1.0));
+                    QColor finalCol = scaleBrightness(baseCol, brightness);
+                    lastColors[i] = finalCol;
+                    keyColorMap.insert(KLC::ALL_KEYS[i].msi, finalCol);
+
+                    sumR += finalCol.red();
+                    sumG += finalCol.green();
+                    sumB += finalCol.blue();
+                }
+
+                const double invCount = KLC::ALL_KEYS.empty() ? 0.0 : (1.0 / KLC::ALL_KEYS.size());
+                QColor fallbackColor(
+                    std::clamp(static_cast<int>(std::round(sumR * invCount)), 0, 255),
+                    std::clamp(static_cast<int>(std::round(sumG * invCount)), 0, 255),
+                    std::clamp(static_cast<int>(std::round(sumB * invCount)), 0, 255));
+                m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(keyColorMap, fallbackColor));
+                msleep(18);
+            } else {
+                QColor waitingCol = scaleBrightness(QColor(18, 26, 44), brightness);
+                QMap<int, QColor> emptyMap;
+                m_driver.sendFeatureReport(KLC::Protocol::buildDirectPacket(emptyMap, waitingCol));
+                msleep(40);
+            }
         }
     }
 
@@ -537,14 +645,23 @@ void KlcWorker::run() {
 }
 
 KlcController::KlcController(QObject *parent)
-    : QObject(parent), m_worker(new KlcWorker(m_driver, this)) {
+    : QObject(parent),
+      m_worker(new KlcWorker(m_driver, this)),
+      m_screenSampler(new ScreenSampler(this)) {
+    m_worker->setScreenSampler(m_screenSampler);
     connect(m_worker, &KlcWorker::brightnessCycleRequested, this, &KlcController::cycleBrightness, Qt::QueuedConnection);
     connect(m_worker, &KlcWorker::brightnessStepRequested, this, &KlcController::stepBrightness, Qt::QueuedConnection);
+    connect(m_screenSampler, &ScreenSampler::restoreTokenChanged, this, &KlcController::screenCastRestoreTokenChanged);
+    connect(m_screenSampler, &ScreenSampler::statusChanged, this, &KlcController::ambientStatusChanged);
+    connect(m_screenSampler, &ScreenSampler::streamFailed, this, &KlcController::ambientFailed);
 }
 
 KlcController::~KlcController() {
     if (m_worker) {
         m_worker->stop();
+    }
+    if (m_screenSampler) {
+        m_screenSampler->stop();
     }
     if (!m_firmwareInSync) {
         if (m_mode == KeyboardLightingMode::Off) {
@@ -716,6 +833,9 @@ void KlcController::turnOff() {
     if (m_worker && m_worker->isRunning()) {
         m_worker->stop();
     }
+    if (m_screenSampler) {
+        m_screenSampler->stop();
+    }
     m_mode = KeyboardLightingMode::Off;
     m_hasCustomProfile = false;
 
@@ -759,9 +879,8 @@ void KlcController::apply() {
         m_worker->stop();
     }
 
-    applyStaticFirmware();
-
     if (m_mode == KeyboardLightingMode::Static) {
+        applyStaticFirmware();
         m_hasLastStatic = true;
         m_lastStaticWasCustom = false;
         m_lastStaticPrimaryColor = m_primaryColor;
@@ -769,9 +888,18 @@ void KlcController::apply() {
         QMap<int, QColor> emptyMap;
         QByteArray directPkt = KLC::Protocol::buildDirectPacket(emptyMap, effectiveColor);
         m_driver.sendFeatureReport(directPkt);
+    } else {
+        m_firmwareInSync = false;
     }
 
     m_worker->setConfig(m_mode, m_primaryColor, m_secondaryColor, m_brightness, m_speed);
+    if (m_screenSampler) {
+        if (m_mode == KeyboardLightingMode::Ambient) {
+            m_screenSampler->start();
+        } else {
+            m_screenSampler->stop();
+        }
+    }
     if (!m_worker->isRunning()) {
         m_worker->start();
     }
@@ -781,6 +909,9 @@ void KlcController::previewCustomProfile(const QMap<int, QColor> &keyColors) {
     checkAndStopExternalService();
     if (m_worker && m_worker->isRunning()) {
         m_worker->stop();
+    }
+    if (m_screenSampler) {
+        m_screenSampler->stop();
     }
     m_firmwareInSync = false;
     QMap<int, QColor> scaledColors;
@@ -795,6 +926,9 @@ void KlcController::applyCustomProfile(const QMap<int, QColor> &keyColors, bool 
     checkAndStopExternalService();
     if (m_worker && m_worker->isRunning()) {
         m_worker->stop();
+    }
+    if (m_screenSampler) {
+        m_screenSampler->stop();
     }
     m_mode = KeyboardLightingMode::Static;
     if (persistentFirmware) {
@@ -832,10 +966,23 @@ void KlcController::pauseForSleep() {
     if (m_worker && m_worker->isRunning()) {
         m_worker->stop();
     }
+    if (m_screenSampler) {
+        m_screenSampler->stop();
+    }
     m_driver.closeDevice();
 }
 
 void KlcController::resumeFromSleep() {
     m_driver.openDevice();
     apply();
+}
+
+void KlcController::setScreenCastRestoreToken(const QString &token) {
+    if (m_screenSampler) {
+        m_screenSampler->setRestoreToken(token);
+    }
+}
+
+QString KlcController::screenCastRestoreToken() const {
+    return m_screenSampler ? m_screenSampler->restoreToken() : QString();
 }

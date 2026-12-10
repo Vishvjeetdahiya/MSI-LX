@@ -9,6 +9,8 @@
 #include <atomic>
 #include "klc_driver.h"
 
+class ScreenSampler;
+
 enum class KeyboardLightingMode {
     Static = 0,
     Reactive,
@@ -17,7 +19,8 @@ enum class KeyboardLightingMode {
     ReactiveRipple,
     Firestorm,
     Aurora,
-    Off
+    Off,
+    Ambient
 };
 
 class KlcWorker : public QThread {
@@ -27,6 +30,7 @@ public:
     ~KlcWorker() override;
 
     void setConfig(KeyboardLightingMode mode, const QColor &primary, const QColor &secondary, int brightness, double speed);
+    void setScreenSampler(ScreenSampler *sampler);
     void stop();
 
 signals:
@@ -46,6 +50,7 @@ private:
     QColor m_secondaryColor = QColor(237, 163, 255);
     int m_brightness = 100;
     double m_speed = 1.5;
+    ScreenSampler *m_screenSampler = nullptr;
     bool m_hasCustomProfile = false;
     bool m_firmwareInSync = false;
     QMap<int, QColor> m_customKeyColors;
@@ -94,8 +99,14 @@ public:
     void pauseForSleep();
     void resumeFromSleep();
 
+    void setScreenCastRestoreToken(const QString &token);
+    QString screenCastRestoreToken() const;
+
 signals:
     void brightnessChanged(int newBrightness);
+    void screenCastRestoreTokenChanged(const QString &token);
+    void ambientStatusChanged(const QString &status);
+    void ambientFailed(const QString &reason);
 
 public slots:
     void cycleBrightness();
@@ -106,6 +117,7 @@ private:
 
     KlcDriver m_driver;
     KlcWorker *m_worker = nullptr;
+    ScreenSampler *m_screenSampler = nullptr;
 
     KeyboardLightingMode m_mode = KeyboardLightingMode::Static;
     QColor m_primaryColor = QColor(245, 39, 197);

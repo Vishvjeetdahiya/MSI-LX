@@ -23,6 +23,7 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(HIDAPI REQUIRED hidapi-hidraw)
+pkg_check_modules(PIPEWIRE QUIET libpipewire-0.3)
 
 qt_standard_project_setup()
 
@@ -43,6 +44,7 @@ set(PROJECT_SOURCES
     src/keyboard/klc_driver.cpp src/keyboard/klc_driver.h
     src/keyboard/klc_protocol.cpp src/keyboard/klc_protocol.h
     src/keyboard/klc_controller.cpp src/keyboard/klc_controller.h
+    src/keyboard/screen_sampler.cpp src/keyboard/screen_sampler.h
     src/keyboard/perkeystudiodialog.cpp src/keyboard/perkeystudiodialog.h
     src/fancurvewidget.cpp src/fancurvewidget.h
 )
@@ -57,15 +59,19 @@ target_link_libraries(msi-lx PRIVATE
     Qt6::Widgets
     Qt6::DBus
     ${HIDAPI_LIBRARIES}
+    $<$<BOOL:${PIPEWIRE_FOUND}>:${PIPEWIRE_LIBRARIES}>
 )
 
 target_include_directories(msi-lx PRIVATE
     ${HIDAPI_INCLUDE_DIRS}
+    $<$<BOOL:${PIPEWIRE_FOUND}>:${PIPEWIRE_INCLUDE_DIRS}>
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_compile_definitions(msi-lx PRIVATE
-    MSI_LX_VERSION="${PROJECT_VERSION}")
+    MSI_LX_VERSION="${PROJECT_VERSION}"
+    $<$<BOOL:${PIPEWIRE_FOUND}>:HAVE_PIPEWIRE=1>
+)
 
 enable_testing()
 
@@ -78,20 +84,28 @@ add_executable(msi_lx_ui_tests
     src/keyboard/perkeystudiodialog.cpp src/keyboard/perkeystudiodialog.h
     src/keyboard/keyboard_layout.cpp src/keyboard/keyboard_layout.h
     src/keyboard/klc_controller.cpp src/keyboard/klc_controller.h
+    src/keyboard/screen_sampler.cpp src/keyboard/screen_sampler.h
     src/keyboard/klc_driver.cpp src/keyboard/klc_driver.h
     src/keyboard/klc_protocol.cpp src/keyboard/klc_protocol.h
 )
 
 target_link_libraries(msi_lx_ui_tests PRIVATE
     Qt6::Widgets
+    Qt6::DBus
     Qt6::Test
     ${HIDAPI_LIBRARIES}
+    $<$<BOOL:${PIPEWIRE_FOUND}>:${PIPEWIRE_LIBRARIES}>
 )
 
 target_include_directories(msi_lx_ui_tests PRIVATE
     ${HIDAPI_INCLUDE_DIRS}
+    $<$<BOOL:${PIPEWIRE_FOUND}>:${PIPEWIRE_INCLUDE_DIRS}>
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
+
+if(PIPEWIRE_FOUND)
+    target_compile_definitions(msi_lx_ui_tests PRIVATE HAVE_PIPEWIRE=1)
+endif()
 
 add_test(NAME msi_lx_ui_tests COMMAND msi_lx_ui_tests)
 

@@ -28,6 +28,7 @@
 
 #include "keyboard/klc_controller.h"
 #include "keyboard/klc_protocol.h"
+#include "keyboard/screen_sampler.h"
 #include "keyboard/perkeystudiodialog.h"
 #include "statusdialog.h"
 #include "thememanager.h"
@@ -561,6 +562,7 @@ private slots:
     void uniformGapSeparatesAdjacentKeysEqually();
     void vectorZoomScalesKeysGapsAndGridProportionally();
     void firmwarePacketsIncludeZeroHidReportId();
+    void ambientSamplerDownsamplesAndInterpolatesQuadrants();
 };
 
 void PerKeyLayoutTest::cleanup() {
@@ -616,6 +618,7 @@ void PerKeyLayoutTest::builtInPresetsContainExpectedLaptopLayouts() {
     // Verify Effect Modes enum matches the 8 remaining modes (PlasmaSwirl/MatrixRain/Starlight removed)
     QCOMPARE(static_cast<int>(KeyboardLightingMode::Aurora), 6);
     QCOMPARE(static_cast<int>(KeyboardLightingMode::Off), 7);
+    QCOMPARE(static_cast<int>(KeyboardLightingMode::Ambient), 8);
 
     // Verify Zoom +/-/100% buttons were removed from PerKeyStudioDialog
     PerKeyStudioDialog studio(nullptr, nullptr);
@@ -1105,6 +1108,50 @@ void PerKeyLayoutTest::firmwarePacketsIncludeZeroHidReportId() {
     QCOMPARE(commit.size(), 65);
     QCOMPARE(static_cast<uint8_t>(commit[0]), uint8_t(0x00));
     QCOMPARE(static_cast<uint8_t>(commit[1]), uint8_t(0x09));
+}
+
+void PerKeyLayoutTest::ambientSamplerDownsamplesAndInterpolatesQuadrants() {
+    ScreenSampler sampler;
+    ScreenSampler::ColorGrid grid{};
+    QVERIFY(!sampler.sampleGrid(grid));
+    QVERIFY(!sampler.isActive());
+
+    sampler.setRestoreToken(QStringLiteral("  tok_abc  "));
+    QCOMPARE(sampler.restoreToken(), QStringLiteral("tok_abc"));
+
+    QImage img(64, 32, QImage::Format_RGBA8888);
+    for (int y = 0; y < img.height(); ++y) {
+        for (int x = 0; x < img.width(); ++x) {
+            QColor c;
+            if (x < 32 && y < 16) c = QColor(255, 0, 0);
+            else if (x >= 32 && y < 16) c = QColor(0, 255, 0);
+            else if (x < 32 && y >= 16) c = QColor(0, 0, 255);
+            else c = QColor(255, 255, 0);
+            img.setPixelColor(x, y, c);
+        }
+    }
+
+    const ScreenSampler::ColorGrid sampled = ScreenSampler::downsampleImage(img);
+    const auto tl = ScreenSampler::sampleBilinear(sampled, 0.1, 0.1);
+    const auto tr = ScreenSampler::sampleBilinear(sampled, 0.9, 0.1);
+    const auto bl = ScreenSampler::sampleBilinear(sampled, 0.1, 0.9);
+    const auto br = ScreenSampler::sampleBilinear(sampled, 0.9, 0.9);
+
+    QVERIFY(tl[0] > 0.95f && tl[1] < 0.05f && tl[2] < 0.05f);
+    QVERIFY(tr[0] < 0.05f && tr[1] > 0.95f && tr[2] < 0.05f);
+    QVERIFY(bl[0] < 0.05f && bl[1] < 0.05f && bl[2] > 0.95f);
+    QVERIFY(br[0] > 0.95f && br[1] > 0.95f && br[2] < 0.05f);
+
+    // Half neutral dark gray + half saturated orange: chroma weighting keeps orange vibrant
+    QImage mixed(64, 32, QImage::Format_RGBA8888);
+    for (int y = 0; y < mixed.height(); ++y) {
+        for (int x = 0; x < mixed.width(); ++x) {
+            mixed.setPixelColor(x, y, (y % 2 == 0) ? QColor(35, 35, 35) : QColor(255, 130, 0));
+        }
+    }
+    const auto mixedGrid = ScreenSampler::downsampleImage(mixed);
+    const auto center = ScreenSampler::sampleBilinear(mixedGrid, 0.5, 0.5);
+    QVERIFY(center[0] > 0.85f && center[1] > 0.40f && center[2] < 0.05f);
 }
 
 int main(int argc, char *argv[]) {

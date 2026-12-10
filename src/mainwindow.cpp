@@ -972,9 +972,23 @@ void MainWindow::updateColorChip(QLabel *label, QLabel *hexLabel, const QColor &
 }
 
 void MainWindow::rebuildKeyboardModeCombo(const QString &preferredTag) {
-    if (m_baseKeyboardEffectLabels.isEmpty()) {
-        for (int i = 0; i < ui->keyboardModeComboBox->count(); ++i) {
-            m_baseKeyboardEffectLabels.append(ui->keyboardModeComboBox->itemText(i));
+    if (m_baseKeyboardEffects.isEmpty()) {
+        static constexpr KeyboardLightingMode kUiOrder[] = {
+            KeyboardLightingMode::Static,
+            KeyboardLightingMode::Reactive,
+            KeyboardLightingMode::RainbowWave,
+            KeyboardLightingMode::RainbowVortex,
+            KeyboardLightingMode::ReactiveRipple,
+            KeyboardLightingMode::Firestorm,
+            KeyboardLightingMode::Aurora,
+            KeyboardLightingMode::Ambient,
+            KeyboardLightingMode::Off
+        };
+        const int uiCount = ui->keyboardModeComboBox->count();
+        const int orderCount = static_cast<int>(sizeof(kUiOrder) / sizeof(kUiOrder[0]));
+        for (int i = 0; i < uiCount; ++i) {
+            const int modeId = (i < orderCount) ? static_cast<int>(kUiOrder[i]) : i;
+            m_baseKeyboardEffects.append({ui->keyboardModeComboBox->itemText(i), modeId});
         }
     }
 
@@ -986,7 +1000,7 @@ void MainWindow::rebuildKeyboardModeCombo(const QString &preferredTag) {
         } else {
             targetTag = ui->keyboardModeComboBox->currentData(Qt::UserRole).toString();
             if (targetTag.isEmpty()) {
-                targetTag = QString("effect:%1").arg(qMax(0, ui->keyboardModeComboBox->currentIndex()));
+                targetTag = QString("effect:%1").arg(static_cast<int>(KeyboardLightingMode::Static));
             }
         }
     }
@@ -1001,8 +1015,8 @@ void MainWindow::rebuildKeyboardModeCombo(const QString &preferredTag) {
         const QSignalBlocker blocker(ui->keyboardModeComboBox);
         ui->keyboardModeComboBox->clear();
 
-        for (int i = 0; i < m_baseKeyboardEffectLabels.size(); ++i) {
-            ui->keyboardModeComboBox->addItem(m_baseKeyboardEffectLabels.at(i), QString("effect:%1").arg(i));
+        for (const auto &entry : m_baseKeyboardEffects) {
+            ui->keyboardModeComboBox->addItem(entry.first, QString("effect:%1").arg(entry.second));
         }
 
         if (!customModes.isEmpty()) {
@@ -1025,12 +1039,15 @@ void MainWindow::rebuildKeyboardModeCombo(const QString &preferredTag) {
 void MainWindow::initKeyboardControls() {
     Settings s;
     int mode = s.isValueExist("Keyboard/Mode") ? s.getValue("Keyboard/Mode").toInt() : 0;
-    mode = qBound(0, mode, static_cast<int>(KeyboardLightingMode::Off));
+    mode = qBound(0, mode, static_cast<int>(KeyboardLightingMode::Ambient));
     QString activeCustomMode = KeyboardLayoutStore::activePerKeyEffectMode();
     QString primaryHex = s.isValueExist("Keyboard/PrimaryColor") ? s.getValue("Keyboard/PrimaryColor").toString() : "#F527C5";
     QString secondaryHex = s.isValueExist("Keyboard/SecondaryColor") ? s.getValue("Keyboard/SecondaryColor").toString() : "#EDA3FF";
     int brightness = s.isValueExist("Keyboard/Brightness") ? s.getValue("Keyboard/Brightness").toInt() : 100;
     int speedVal = s.isValueExist("Keyboard/SpeedVal") ? s.getValue("Keyboard/SpeedVal").toInt() : 15;
+    QString screenCastToken = s.isValueExist("Keyboard/ScreenCastRestoreToken")
+                                  ? s.getValue("Keyboard/ScreenCastRestoreToken").toString()
+                                  : QString();
 
     QColor primary(primaryHex);
     QColor secondary(secondaryHex);
@@ -1052,6 +1069,8 @@ void MainWindow::initKeyboardControls() {
     updateColorChip(ui->keyboardSecondaryColorPreview, ui->keyboardSecondaryColorHexLabel, secondary);
     klcController.setBrightness(brightness);
     klcController.setSpeed(speedVal / 10.0);
+    klcController.setScreenCastRestoreToken(screenCastToken);
+    ui->keyboardAmbientStatusLabel->hide();
 
     connect(&klcController, &KlcController::brightnessChanged, this, [this](int newBrightness) {
         ui->keyboardBrightnessSlider->blockSignals(true);
@@ -1059,6 +1078,19 @@ void MainWindow::initKeyboardControls() {
         ui->keyboardBrightnessSlider->blockSignals(false);
         ui->keyboardBrightnessValueLabel->setText(QString("%1%").arg(newBrightness));
         Settings::setValue("Keyboard/Brightness", newBrightness);
+    });
+    connect(&klcController, &KlcController::screenCastRestoreTokenChanged, this, [](const QString &token) {
+        Settings::setValue("Keyboard/ScreenCastRestoreToken", token);
+    });
+    connect(&klcController, &KlcController::ambientStatusChanged, this, [this](const QString &status) {
+        ui->keyboardAmbientStatusLabel->setStyleSheet(QString());
+        ui->keyboardAmbientStatusLabel->setText(status);
+        ui->keyboardAmbientStatusLabel->show();
+    });
+    connect(&klcController, &KlcController::ambientFailed, this, [this](const QString &reason) {
+        ui->keyboardAmbientStatusLabel->setStyleSheet(QStringLiteral("color: palette(link);"));
+        ui->keyboardAmbientStatusLabel->setText(reason);
+        ui->keyboardAmbientStatusLabel->show();
     });
 
     bool connected = klcController.initialize();
@@ -1096,9 +1128,11 @@ void MainWindow::on_keyboardModeComboBox_currentIndexChanged(int index) {
         const KeyboardLayoutPreset layout = KeyboardLayoutStore::loadPresetOrDefault(KeyboardLayoutStore::activePresetName());
         const QMap<int, QColor> keyColors = KeyboardLayoutStore::resolveColorMode(modeName, layout.keys);
         klcController.setCustomProfile(keyColors);
+        ui->labelSpeed->setText(tr("Animation Speed / Fade:"));
+        ui->keyboardAmbientStatusLabel->hide();
     } else {
         const int modeIdx = tag.startsWith(QStringLiteral("effect:")) ? tag.mid(7).toInt() : index;
-        auto mode = static_cast<KeyboardLightingMode>(qBound(0, modeIdx, static_cast<int>(KeyboardLightingMode::Off)));
+        auto mode = static_cast<KeyboardLightingMode>(qBound(0, modeIdx, static_cast<int>(KeyboardLightingMode::Ambient)));
         klcController.setLightingMode(mode);
 
         isDualColor = (mode == KeyboardLightingMode::Reactive ||
@@ -1106,6 +1140,19 @@ void MainWindow::on_keyboardModeComboBox_currentIndexChanged(int index) {
         usesPrimaryColor = (mode == KeyboardLightingMode::Static || isDualColor);
         isDynamic = (mode != KeyboardLightingMode::Static &&
                      mode != KeyboardLightingMode::Off);
+        ui->labelSpeed->setText(mode == KeyboardLightingMode::Ambient
+                                    ? tr("Sync Smoothing / Fade:")
+                                    : tr("Animation Speed / Fade:"));
+        if (mode == KeyboardLightingMode::Ambient) {
+            if (ui->keyboardAmbientStatusLabel->text().isEmpty()) {
+                ui->keyboardAmbientStatusLabel->setStyleSheet(QString());
+                ui->keyboardAmbientStatusLabel->setText(
+                    tr("Samples monitor colors in real time across your keyboard layout. Click Apply Lighting to start."));
+            }
+            ui->keyboardAmbientStatusLabel->show();
+        } else {
+            ui->keyboardAmbientStatusLabel->hide();
+        }
     }
 
     ui->keyboardPrimaryColorButton->setEnabled(usesPrimaryColor);
